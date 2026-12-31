@@ -9,7 +9,11 @@ import { CARGO, type Cargo } from './cargo';
 /** y и via есть у крыш: высота и путь по пандусу. */
 export interface Stop { x: number; z: number; y?: number; via?: [number, number][]; a: [number, number]; b: [number, number]; side: [number, number]; name: string }
 export interface Offer { stop: Stop; dest: Stop; item: string; cargo: Cargo; client: string; dist: number; pay: number; time: number; /** Номер главы, если клиент сюжетный. */ story?: number }
-export interface Result { offer: Offer; pay: number; tip: number; style: number; total: number; ratio: number; combo: number; bonus: number }
+export interface Result { offer: Offer; pay: number; tip: number; style: number; total: number; ratio: number; combo: number; bonus: number; mood: Mood }
+/** ok — доволен, calm — злился, но его успокоили мурчанием, angry — так и остался злым. */
+export type Mood = 'ok' | 'calm' | 'angry';
+/** Доля оплаты в зависимости от настроения клиента. */
+const SHARE: Record<Mood, number> = { ok: 1, calm: 1.15, angry: 0.5 };
 
 const SHOPS = ['Pierogi 24/7', 'Ramen Kazimierz', 'Bar Mleczny', 'Obwarzanek 3000', 'Owl.exe Coffee', 'CAT FUEL Lab', 'Zapiekanki by Jan', 'Chip & Pawn', 'Night Pharmacy', 'Vistula Sushi', 'The Paw Workshop', 'Nowa Huta Market'];
 const CLIENTS = ['Pani Halina, 47th floor', 'Hacker bez_imienia', 'Professor Smok', 'DJ Midnight', 'Barista bot K-12', 'Boris, a rival cat', 'Inspector Nowak', 'Grandma in an exosuit', 'Club Piwnica', 'The Kowalski twins', 'The river tram captain', 'Someone in a basement'];
@@ -17,6 +21,10 @@ const CLIENTS = ['Pani Halina, 47th floor', 'Hacker bez_imienia', 'Professor Smo
 export const REACH = 9;
 /** Цвет сюжетных заказов. */
 export const GOLD = '#ffd23e';
+/** Цвет ночного зрения. */
+export const NIGHT = '#5dff93';
+/** Сколько секунд клиент ещё ждёт после конца таймера. */
+export const LATE = 20;
 
 /** Заказы смены: три предложения на карте, потом один адрес и таймер. */
 export class Orders {
@@ -30,7 +38,16 @@ export class Orders {
   style = 0;
   /** Целость посылки: падает от аварий и уменьшает оплату. */
   intact = 1;
+  /** Время вышло, но клиент ещё ждёт и злится. */
+  late = false;
   route: [number, number][] = [];
+  /** Маршрут сейчас идёт короткой дорогой ночного зрения. */
+  cut = false;
+  /** Ночное зрение предлагает путь короче обычного. */
+  scout: (p: THREE.Vector3, t: Stop, usual: [number, number][]) => [number, number][] | null = () => null;
+  /** Встреча у двери: настроение клиента или null, пока разговор не окончен. */
+  greet: (dt: number, o: Offer, here: boolean) => Mood | null = () => 'ok';
+  private met = false;
   /** Чужая цель для навигатора: ворота гонки. Пока она есть, заказы скрыты. */
   guide: Stop | null = null;
   /** Даёт сюжету заменить одно из предложений. */
@@ -61,9 +78,9 @@ export class Orders {
       this.beacons.push(b);
       this.group.add(b.group);
     }
-    // Стрелки маршрута на асфальте.
-    const s = new THREE.Shape([[-1.5, 0], [0, 1.1], [1.5, 0], [1.5, 0.62], [0, 1.72], [-1.5, 0.62]].map(([x, y]) => new THREE.Vector2(x, y)));
-    const g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.PI);
+    // Маршрут: две дорожки стрелок по бокам от колёс. Одну по центру кот закрывал бы собой.
+    const wing = (k: number) => new THREE.Shape([[2.35, 0], [1.2, 0.95], [1.2, 1.75], [2.35, 0.8]].map(([x, y]) => new THREE.Vector2(x * k, y)));
+    const g = new THREE.ShapeGeometry([wing(1), wing(-1)]).rotateX(-Math.PI / 2 + 0.1).rotateY(Math.PI);
     const N = 30, t = new Float32Array(N * 3).fill(1);
     g.setAttribute('aTint', new THREE.InstancedBufferAttribute(t, 3));
     this.chev = new THREE.InstancedMesh(g, glowMaterial('c = uCol * vC.x;', { uCol: { value: new THREE.Color() } }, { side: THREE.DoubleSide }), N);
@@ -80,12 +97,22 @@ export class Orders {
   }
   reset(p: THREE.Vector3) {
     this.current = this.guide = null;
+    this.late = this.met = this.cut = false;
     this.combo = this.done = this.failed = this.style = 0;
     this.offers = [];
     this.refill(p, true);
   }
   get accent() {
     return this.guide ? HEX.amber : this.current ? HEX.magenta : HEX.cyan;
+  }
+
+  /** Цвет стрелок и линии на карте. */
+  get trail() {
+    return this.cut ? HEX.orange : this.accent;
+  }
+  /** Пересчитать маршрут на следующем кадре. */
+  refresh() {
+    this.routeT = 0;
   }
 
   private pick<T>(a: readonly T[]) {
@@ -127,6 +154,7 @@ export class Orders {
   lose(p: THREE.Vector3) {
     if (!this.current) return;
     this.current = null;
+    this.late = this.met = false;
     this.combo = this.style = 0;
     this.failed++;
     this.refill(p);
@@ -138,7 +166,6 @@ export class Orders {
       const o = this.current ?? this.offers[i];
       if (s) b.place(s.x, s.z, s.y ?? this.map.heightAt(s.x, s.z), o?.story !== undefined ? GOLD : this.accent);
     });
-    (this.chev.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(col(this.accent, 1.5));
     this.routeT = 0;
   }
   /** Куда сейчас ведёт навигатор. */
@@ -148,32 +175,41 @@ export class Orders {
     return this.offers.reduce((a, o) => (Math.hypot(o.stop.x - p.x, o.stop.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? o.stop : a), this.offers[0].stop);
   }
 
-  update(dt: number, t: number, p: THREE.Vector3, ev: { pickup(o: Offer): void; deliver(r: Result): void; fail(o: Offer): void }) {
+  update(dt: number, t: number, p: THREE.Vector3, ev: { pickup(o: Offer): void; deliver(r: Result): void; late(o: Offer): void; fail(o: Offer): void }) {
     this.beacons.forEach((b, i) => {
       b.update(t);
       b.group.visible = !this.guide && (this.current ? !i : !!this.offers[i]);
     });
-    (this.chev.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(col(this.accent, 1.5));
+    (this.chev.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(col(this.trail, this.cut ? 2 : 1.5));
     const inside = (s: Stop) => Math.hypot(s.x - p.x, s.z - p.z) < REACH && (!s.y || p.y > s.y - 1);
     if (this.guide) {
       // Идёт гонка: заказы ждут.
     } else if (this.current) {
-      this.left -= dt;
-      const o = this.current;
-      if (inside(o.dest)) {
-        const ratio = clamp(this.left / o.time), combo = ++this.combo;
+      const o = this.current, here = inside(o.dest);
+      if (here) this.met = true;
+      else if (!this.met) this.left -= dt;
+      const mood = this.met ? this.greet(dt, o, here) : null;
+      if (mood) {
+        const ratio = this.late ? 0 : clamp(this.left / o.time), combo = ++this.combo;
         const mult = 1 + Math.min(combo - 1, 8) * 0.15;
         const tip = Math.round(o.pay * ratio * 1.1), style = Math.round(this.style * 0.12);
-        const total = Math.round((o.pay + tip + style) * mult * this.intact);
+        const total = Math.round((o.pay + tip + style) * mult * this.intact * SHARE[mood]);
         this.done++;
-        this.toss(p, new THREE.Vector3(o.dest.x + o.dest.side[0] * 6, 1.1, o.dest.z + o.dest.side[1] * 6), false);
+        this.toss(p, new THREE.Vector3(o.dest.x + o.dest.side[0] * 6, (o.dest.y ?? 0) + 1.1, o.dest.z + o.dest.side[1] * 6), false);
         this.current = null;
-        const bonus = Math.max(7, Math.round(8 + o.dist / 30 - this.done * 0.7));
+        this.late = this.met = false;
+        if (mood === 'angry') this.combo = 0;
+        const bonus = mood === 'angry' ? 4 : Math.max(7, Math.round(8 + o.dist / 30 - this.done * 0.7));
         this.refill(o.dest);
-        ev.deliver({ offer: o, pay: o.pay, tip, style, total, ratio, combo, bonus });
+        ev.deliver({ offer: o, pay: o.pay, tip, style, total, ratio, combo, bonus, mood });
         this.style = 0;
-      } else if (this.left <= 0) {
+      } else if (this.left <= 0 && !this.met && !this.late) {
+        this.late = true;
+        this.left = LATE;
+        ev.late(o);
+      } else if (this.left <= 0 && !this.met) {
         this.current = null;
+        this.late = false;
         this.combo = 0;
         this.failed++;
         this.style = 0;
@@ -185,6 +221,7 @@ export class Orders {
         if (inside(o.stop)) {
           this.current = o;
           this.left = o.time;
+          this.late = this.met = false;
           this.style = 0;
           this.intact = 1;
           this.toss(new THREE.Vector3(o.stop.x + o.stop.side[0] * 6, 1.6, o.stop.z + o.stop.side[1] * 6), p, true);
@@ -202,6 +239,9 @@ export class Orders {
       else if (p.y > 4) this.route = [[t.x, t.z]];
       else if (p.y > 0.4 || Math.hypot(p.x - v[1][0], p.z - v[1][1]) < 13) this.route = [v[2], [t.x, t.z]];
       else this.route = [...rightLane([p.x, p.z], this.map.route(p.x, p.z, { ...t, x: v[0][0], z: v[0][1] })), v[1], v[2], [t.x, t.z]];
+      const short = this.scout(p, t, this.route);
+      this.cut = !!short;
+      if (short) this.route = short;
     }
     this.layChevrons(p, t);
     this.updateParcel(dt, p);
@@ -226,18 +266,18 @@ export class Orders {
   private layChevrons(p: THREE.Vector3, t: number) {
     const pts: [number, number][] = [[p.x, p.z], ...this.route], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     const tint = this.chev.geometry.getAttribute('aTint') as THREE.InstancedBufferAttribute;
-    let n = 0, run = 0, next = 9, y = p.y;
-    const step = 6.5;
+    let n = 0, run = 0, next = 2.2, y = p.y;
+    const step = 4.6;
     for (let i = 0; i < pts.length - 1 && n < 30; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.5) continue;
       while (next <= run + L && n < 30) {
         const k = (next - run) / L, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
         y = this.map.heightAt(x, z, y + 1.6);
-        m.compose(new THREE.Vector3(x, y + 0.07, z), q.setFromAxisAngle(up, Math.atan2(bx - ax, bz - az)), one);
+        m.compose(new THREE.Vector3(x, y + 0.08, z), q.setFromAxisAngle(up, Math.atan2(bx - ax, bz - az)), one);
         this.chev.setMatrixAt(n, m);
-        const w = 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - n * 0.8)) ** 2;
-        tint.setXYZ(n, w * clamp(1.15 - n / 30) * clamp((next - 6) / 8), 0, 0);
+        const w = 0.4 + 0.75 * Math.max(0, Math.sin(t * 8 - n * 0.9)) ** 2;
+        tint.setXYZ(n, w * clamp(1.15 - n / 30) * clamp(next / 5, 0.45, 1), 0, 0);
         n++;
         next += step;
       }

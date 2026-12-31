@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { HEX, PITCH, col } from './config';
 import { Sound } from './core/audio';
 import { Input } from './core/input';
+import { Touch } from './core/touch';
 import { clamp, cutout, damp, loadImage, noiseTexture, toAxis } from './core/util';
 import type { Game } from './game/ctx';
 import { CargoWatch } from './game/cargo';
+import { Doorstep } from './game/doorstep';
 import { Drones } from './game/drones';
 import { Garage } from './game/garage';
 import { Ghost } from './game/ghost';
@@ -17,6 +19,7 @@ import { type Offer, Orders, type Result } from './game/orders';
 import { persist, save } from './game/save';
 import { STRAYS, Strays } from './game/strays';
 import { Story } from './game/story';
+import { Vision } from './game/vision';
 import { Props } from './physics/props';
 import { Physics, Tumble } from './physics/world';
 import { Cat } from './player/cat';
@@ -152,8 +155,8 @@ async function boot() {
   const drones = new Drones(G), cargo = new CargoWatch(G), garage = new Garage(car, pcat, drones, cargo, sound);
   const rivals = new Rivals(G);
   const story = new Story(G);
-  const strays = new Strays(G), ghost = new Ghost(G);
-  scene.add(drones.group, rivals.group, strays.group, ghost.group);
+  const strays = new Strays(G), ghost = new Ghost(G), vision = new Vision(G), doorstep = new Doorstep(G), touch = new Touch(input);
+  scene.add(drones.group, rivals.group, strays.group, ghost.group, vision.ring, doorstep.group);
   pcat.group.add(strays.buddy);
   garage.cats = () => strays.names();
   const replay = new Replay(G, tumble, rig, tilt, [...rivals.list.map((c) => c.r.group), ...drones.bodies]);
@@ -258,6 +261,8 @@ async function boot() {
     rivals.pace = { friend: 2.2, rival: 0.6 }[story.flags.boris] ?? 1;
     rivals.reset();
     strays.reset();
+    vision.reset();
+    doorstep.reset();
     replay.reset();
   }
   const show = (s: State) => {
@@ -269,9 +274,11 @@ async function boot() {
     $('over').hidden = s !== 'over';
     $('photo').hidden = s !== 'photo';
     $('film').hidden = s !== 'replay';
+    $('touch').hidden = s !== 'play';
+    if (s === 'replay') doorstep.group.visible = false;
+    if (s !== 'play') input.clear();
     orders.group.visible = s !== 'replay' && s !== 'photo';
-    $('hud').classList.toggle('on', s === 'play' || s === 'pause');
-    if (s === 'talk') $('hud').classList.remove('on');
+    $('hud').classList.toggle('on', s === 'play');
     (document.activeElement as HTMLElement | null)?.blur();
   };
   const bestText = () => {
@@ -282,6 +289,7 @@ async function boot() {
   function startShift(race = false) {
     sound.start();
     sound.play('ui');
+    touch.immerse();
     clock = SHIFT;
     cash = shown = hit = nearChain = 0;
     Object.assign(stat, { drift: 0, near: 0, air: 0, top: 0, tricks: 0 });
@@ -294,10 +302,11 @@ async function boot() {
     show('play');
     hud.face('wink', 2.5);
     hud.pop(ghost.racing ? 'Beat your ghost' : 'Let’s roll', 'big', ghost.racing ? 'cyan' : 'orange');
-    hud.hint(ghost.racing ? `Same orders, same weather. Your record is ${ghost.best!.sum.toLocaleString('en-US')} zł` : 'Follow the cyan arrows to the beam of light');
+    hud.hint(ghost.racing ? `Same orders, same weather. Your record is ${ghost.best!.sum.toLocaleString('en-US')} zł` : save.shifts > 2 ? '' : touch.on ? 'Left thumb steers and rides, pull it down to brake' : 'Follow the cyan arrows to the beam of light');
   }
   function endShift() {
     if (tumble.active) getUp();
+    vision.reset();
     replay.drop();
     $('highlights').hidden = !replay.clips.length;
     show('over');
@@ -327,7 +336,7 @@ async function boot() {
   const openGarage = () => (garage.render(), show('garage'));
   $('to-garage').onclick = $('over-garage').onclick = openGarage;
   $('garage-back').onclick = () => (bestText(), show('menu'));
-  $('resume').onclick = () => show('play');
+  $('resume').onclick = () => (sound.start(), touch.immerse(), show('play'));
   $('quit').onclick = endShift;
   const openPhoto = () => {
     photoFrom = state === 'replay' ? 'replay' : 'play';
@@ -351,7 +360,29 @@ async function boot() {
     trail.reset(car.pos);
     show('over');
   };
-  addEventListener('blur', () => state === 'play' && show('pause'));
+  // На телефоне фокус теряется и сам по себе (панели приложения), там хватает visibilitychange.
+  addEventListener('blur', () => state === 'play' && !touch.on && show('pause'));
+  // Телефон свернули или повернули вертикально: игра ждёт.
+  const upright = matchMedia('(orientation: portrait) and (max-width: 600px)');
+  document.addEventListener('visibilitychange', () => document.hidden && state === 'play' && show('pause'));
+  $('tall').onclick = () => document.body.classList.add('tall');
+  upright.addEventListener('change', () => upright.matches && touch.on && state === 'play' && show('pause'));
+
+  /** Графика: сама, полная или лёгкая. */
+  const applyGfx = (slow = false) => {
+    const light = save.gfx === 'light' || (save.gfx === 'auto' && (touch.on || slow));
+    if (pipe.quality !== (light ? 'light' : 'high')) pipe.quality = light ? 'light' : 'high';
+    people.crowd(light ? 0.5 : 1);
+    $('gfx').textContent = `Graphics: ${save.gfx === 'auto' ? `Auto (${pipe.quality})` : pipe.quality}`;
+  };
+  pipe.onSlow = () => save.gfx === 'auto' && pipe.quality === 'high' && applyGfx(true);
+  $('gfx').onclick = () => {
+    save.gfx = ({ auto: 'high', high: 'light', light: 'auto' } as const)[save.gfx];
+    persist();
+    applyGfx();
+  };
+  applyGfx();
+  touch.onChange = () => applyGfx();
 
   function nearMiss(dt: number) {
     nearT -= dt;
@@ -386,11 +417,19 @@ async function boot() {
       story.pickup(o);
     },
     deliver(r: Result) {
-      sound.play('deliver');
+      sound.play(r.mood === 'angry' ? 'grump' : 'deliver');
       cash += Math.round(r.total * story.share * strays.bonus);
       G.addTime(r.bonus);
-      hud.pop(r.ratio > 0.5 ? 'Lightning fast' : r.ratio > 0.22 ? 'Delivered' : 'Just in time', 'big', 'orange');
-      hud.pop(`+${Math.round(r.total * story.share * strays.bonus)} zł, ${r.tip} in tips`, 'mid', 'cyan');
+      const sum = `+${Math.round(r.total * story.share * strays.bonus)} zł`;
+      if (r.mood === 'angry') {
+        hud.pop('Half pay, no thanks', 'big', 'red');
+        hud.pop(sum, 'mid', 'orange');
+        hud.face('worried', 2);
+        return;
+      }
+      hud.pop(r.mood === 'calm' ? 'Purr accepted' : r.ratio > 0.5 ? 'Lightning fast' : r.ratio > 0.22 ? 'Delivered' : r.ratio > 0 ? 'Just in time' : 'Late, but delivered', 'big', r.mood === 'calm' ? 'magenta' : 'orange');
+      hud.pop(r.mood === 'calm' ? `${sum}, streak saved` : `${sum}, ${r.tip} in tips`, 'mid', 'cyan');
+      if (r.mood === 'calm') replay.mark('purr', 'Purr diplomacy', 85);
       hud.hint(orders.done === 1 ? 'Hold Space in a turn to drift. Drifting charges your Shift boost' : '');
       hud.face('happy', 2.6);
       happyT = 2.4;
@@ -398,6 +437,12 @@ async function boot() {
       fx.burst(40, car.pos.x, car.pos.y + 1.2, car.pos.z, 6, [5, 1.6, 0.3], 0.06);
       if (r.ratio > 0.3) replay.mark('deliver', r.offer.dest.y ? 'Rooftop delivery' : 'Lightning delivery', 30 + r.total * 0.08);
       story.deliver(r.offer);
+    },
+    late(o: Offer) {
+      sound.play('grump');
+      hud.pop('Late! The client is furious', 'mid', 'red');
+      hud.hint(o.story === undefined ? 'You can still save it: get there and purr to the client' : 'Still worth it, just hurry');
+      hud.face('worried', 1.6);
     },
     fail() {
       sound.play('fail');
@@ -428,6 +473,7 @@ async function boot() {
     if (state === 'talk') orders.updateParcel(dt, car.pos);
     if (state === 'replay' && ((!replay.update(dt) || input.hit('Enter') || input.hit('Space')) && !replay.next())) endReplay();
     story.update(real, time);
+    weather.see = vision.k;
     if (!frozen) weather.update(dt, play);
     if (!frozen) {
       const near = [...traffic.near(car.pos), ...rivals.near];
@@ -461,6 +507,8 @@ async function boot() {
       stat.top = Math.max(stat.top, car.speed);
       nearMiss(dt);
       orders.update(dt, time, car.pos, orderEvents);
+      vision.update(dt);
+      strays.scan = vision.on;
       car.tune.grip = garage.grip * weather.grip;
       drones.sight = weather.kind === 'fog' ? 7.5 : 12;
       rivals.update(dt);
@@ -486,6 +534,7 @@ async function boot() {
     }
     shown = damp(shown, cash, 7, dt);
     hit = damp(hit, 0, 4.5, dt);
+    if (play || state === 'talk') doorstep.update(dt, time);
     happyT -= dt;
     boostK = damp(boostK, car.boosting ? 1 : 0, 7, dt);
     const spd = clamp(car.speed / 47);
@@ -544,6 +593,8 @@ async function boot() {
     lu.uSpeed.value = play ? spd * spd : state === 'photo' ? photo.blur * 2.2 : film ? spd * spd * 0.3 : 0;
     lu.uBoost.value = state === 'photo' ? photo.blur * 0.5 : boostK;
     lu.uHit.value = state === 'photo' ? 0 : hit * 0.8;
+    lu.uNight.value = play || state === 'pause' || (state === 'photo' && photoFrom === 'play') ? vision.k : 0;
+    lu.uScan.value = vision.scan;
 
     sound.update({ speed: car.speed, throttle: play ? input.throttle : 0, boost: car.boosting, slip: car.slip, drift: car.drifting, active: play || state === 'replay', rain: weather.rain });
     if (play) hud.update(dt, time, { clock, cash: shown, speed: car.speed, boost: car.boost, boosting: car.boosting, pos: car.pos, heading: car.heading, cam: camera, cars: traffic.cars }, orders);
@@ -557,11 +608,13 @@ async function boot() {
   function cinematic(dt: number) {
     showK = damp(showK, state === 'garage' ? 1 : 0, 4, dt);
     const a = car.heading + 0.62 + Math.sin(time * 0.16) * 0.42 + showK * (0.75 + Math.sin(time * 0.23) * 0.6), d = 2.75 + showK * 0.45, s = Math.sin(a), c = Math.cos(a);
-    camera.position.set(car.pos.x + s * d, car.pos.y + 1.12 + Math.sin(time * 0.21) * 0.12, car.pos.z + c * d);
+    // Узкий экран: отходим дальше, кот стоит над меню.
+    const tall = innerWidth < innerHeight * 0.8, far = tall ? 1.75 : 1;
+    camera.position.set(car.pos.x + s * d * far, car.pos.y + 1.12 + Math.sin(time * 0.21) * 0.12, car.pos.z + c * d * far);
     // Кот стоит правее центра: слева меню.
-    const off = innerWidth > 900 && state !== 'talk' ? 0.78 : 0;
+    const off = innerWidth > innerHeight * 1.25 && state !== 'talk' ? (innerHeight < 520 ? 1.05 : 0.78) : 0;
     camera.up.set(0, 1, 0);
-    camera.lookAt(car.pos.x - c * off, car.pos.y + (state === 'talk' ? 0.72 : 1.02) - showK * 0.22, car.pos.z + s * off);
+    camera.lookAt(car.pos.x - c * off, car.pos.y + (tall ? (state === 'talk' ? 0.35 : 0.05) : state === 'talk' ? 0.72 : 1.02) - showK * 0.22, car.pos.z + s * off);
     if (Math.abs(camera.fov - 48) > 0.01) (camera.fov = 48), camera.updateProjectionMatrix();
   }
 
@@ -602,7 +655,7 @@ async function boot() {
   $('load').classList.add('off');
 
   if (import.meta.env.DEV) {
-    Object.assign(window, { game: { G, strays, ghost, replay, photo, story, tricks, weather, rivals, save, garage, openGarage, cargo, drones, phys, props, tumble, car, orders, traffic, input, pipe, camera, city, step, startShift, get state() { return state; }, get clock() { return clock; }, set clock(x: number) { clock = x; } } });
+    Object.assign(window, { game: { G, vision, doorstep, touch, people, strays, ghost, replay, photo, story, tricks, weather, rivals, save, garage, openGarage, cargo, drones, phys, props, tumble, car, orders, traffic, input, pipe, camera, city, step, startShift, get state() { return state; }, get clock() { return clock; }, set clock(x: number) { clock = x; } } });
   }
 }
 const PITCH_START = 132;

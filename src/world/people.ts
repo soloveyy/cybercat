@@ -37,6 +37,10 @@ export class People {
     this.glow.layers.set(NO_REFLECT);
     this.group.add(this.body, this.glow);
   }
+  /** Сколько прохожих рисовать: на телефонах меньше. */
+  crowd(k: number) {
+    this.body.count = this.glow.count = Math.round(this.list.length * k);
+  }
   private place(w: Walker, px: number, pz: number, a: number, b: number) {
     for (let k = 0; k < 40; k++) {
       const an = this.r() * 6.28, d = a + this.r() * (b - a), axis = this.r() < 0.5 ? 0 : 1;

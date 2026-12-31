@@ -7,6 +7,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { canvas } from '../core/util';
 import { Reflection } from './reflection';
 
+export type Quality = 'high' | 'light';
+
 /** Рендер, отражения, свечение, скоростное размытие и автоподстройка разрешения. */
 export class Pipeline {
   readonly renderer: THREE.WebGLRenderer;
@@ -18,6 +20,10 @@ export class Pipeline {
   private maxRatio: number;
   private acc = 0;
   private frames = 0;
+  private light = false;
+  private tick = 0;
+  /** Разрешение уже на нижнем пределе, а кадры всё равно долгие. */
+  onSlow: () => void = () => {};
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -31,11 +37,14 @@ export class Pipeline {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.6, 1.0);
     this.composer.addPass(this.bloom);
     this.lens = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uBoost: { value: 0 }, uHit: { value: 0 }, uAspect: { value: 1 }, uFilter: { value: 0 } },
+      defines: { TAPS: 8 },
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uBoost: { value: 0 }, uHit: { value: 0 }, uAspect: { value: 1 }, uFilter: { value: 0 }, uNight: { value: 0 }, uScan: { value: 9 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uTime,uSpeed,uBoost,uHit,uAspect,uFilter;
+        varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uTime,uSpeed,uBoost,uHit,uAspect,uFilter,uNight,uScan;
         float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+        /** Подъём теней без молочной дымки: чёрное остаётся чёрным. */
+        float safeg(float l){ float g = max(pow(max(l,1e-5), .70)*1.22 - .018, 0.0); return g/(1.0 + g*.32); }
         void main(){
           vec2 uv = vUv;
           uv.x += uHit*(h(vec2(floor(uv.y*38.0), floor(uTime*30.0)))-.5)*.05*step(.6,h(vec2(floor(uv.y*14.0),floor(uTime*24.0))));
@@ -43,13 +52,22 @@ export class Pipeline {
           float amt = (uSpeed*.055 + uBoost*.10)*smoothstep(.03,.42,r);
           float ca = .0012 + r*.006 + uBoost*.006*r + uHit*.012;
           vec3 s = vec3(0.0); float j = h(vUv*913.0 + fract(uTime))*.9;
-          for (int i=0;i<8;i++){ float k = (float(i)+j)/8.0; vec2 q = uv - c*amt*k; s += vec3(texture2D(tDiffuse, q + c*ca).r, texture2D(tDiffuse, q).g, texture2D(tDiffuse, q - c*ca).b); }
-          s /= 8.0;
+          for (int i=0;i<TAPS;i++){ float k = (float(i)+j)/float(TAPS); vec2 q = uv - c*amt*k; s += vec3(texture2D(tDiffuse, q + c*ca).r, texture2D(tDiffuse, q).g, texture2D(tDiffuse, q - c*ca).b); }
+          s /= float(TAPS);
           float l = dot(s, vec3(.2126,.7152,.0722));
           s = mix(vec3(l), s, 1.22);
           s += vec3(-.001,.0010,.0030)*(1.0-smoothstep(0.0,.12,l));
           s *= mix(1.0, .42, smoothstep(.10,.62,r));
           s *= 1.0 + (h(vUv*1400.0+fract(uTime*7.0))-.5)*.10;
+          // Ночное зрение: волна расходится от центра, тени вытягиваются, неон остаётся цветным.
+          if (uNight > .002) {
+            float e = length(c*vec2(uAspect,1.0)), w = uNight*smoothstep(uScan, uScan-.10, e);
+            l = dot(s, vec3(.2126,.7152,.0722));
+            float g = safeg(l), warm = smoothstep(.22,.62,(s.r - max(s.g*.92, s.b))/max(s.r,.02));
+            vec3 nv = mix(vec3(.0,.16,.13), vec3(.10,.98,.46), smoothstep(.02,.42,g))*g + vec3(.6,.45,.55)*max(g-.72,0.0);
+            s = mix(s, mix(nv*(.94+.06*sin(vUv.y*820.0)), s*1.12, warm*.92), .93*w);
+            s += vec3(.10,1.0,.52)*uNight*smoothstep(.05,.0,abs(e-uScan))*.55;
+          }
           // Фильтры фоторежима.
           l = dot(s, vec3(.2126,.7152,.0722));
           if (uFilter > .5) {
@@ -70,6 +88,24 @@ export class Pipeline {
     addEventListener('resize', () => this.resize());
   }
 
+  get quality(): Quality {
+    return this.light ? 'light' : 'high';
+  }
+  /** Лёгкая графика для телефонов и слабых видеокарт: меньше точек, отражение через кадр. */
+  set quality(q: Quality) {
+    this.light = q === 'light';
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      t.samples = this.light ? 2 : 4;
+      t.dispose();
+    }
+    const m = this.lens.material;
+    m.defines.TAPS = this.light ? 5 : 8;
+    m.needsUpdate = true;
+    this.ratio = this.maxRatio = Math.min(window.devicePixelRatio, this.light ? 1.25 : 1.6);
+    this.acc = this.frames = 0;
+    this.resize();
+  }
+
   resize() {
     const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight);
     this.camera.aspect = w / h;
@@ -78,13 +114,14 @@ export class Pipeline {
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(this.ratio);
     this.composer.setSize(w, h);
-    this.reflection.setSize(w * this.ratio * 0.5, h * this.ratio * 0.5);
+    const k = this.ratio * (this.light ? 0.34 : 0.5);
+    this.reflection.setSize(w * k, h * k);
     this.lens.uniforms.uAspect.value = w / h;
   }
 
   render(dt: number) {
     this.renderer.info.reset();
-    this.reflection.render(this.renderer, this.scene, this.camera);
+    if (!this.light || this.tick++ % 2 === 0) this.reflection.render(this.renderer, this.scene, this.camera);
     this.composer.render(dt);
   }
 
@@ -111,6 +148,7 @@ export class Pipeline {
     this.acc = this.frames = 0;
     const prev = this.ratio;
     if (avg > 1 / 48) {
+      if (this.ratio <= 0.72) this.onSlow();
       this.ratio = Math.max(0.7, this.ratio * 0.86);
       this.maxRatio = Math.max(0.7, prev * 0.95); // выше этого уже не поднимаемся, чтобы не дёргаться туда-сюда
     }

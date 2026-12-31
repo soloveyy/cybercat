@@ -2,9 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0B0E13" />
     <title>CYBERCAT: Direct Delivery, No Middlemen</title>
+    <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi scooter through rainy night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF6B1A' d='M4 3l7 6h10l7-6v15a12 11 0 0 1-24 0z'/%3E%3Ccircle cx='11' cy='17' r='2.2' fill='%230B0E13'/%3E%3Ccircle cx='21' cy='17' r='2.2' fill='%230B0E13'/%3E%3C/svg%3E" />
   </head>
   <body>
@@ -27,6 +28,7 @@
         <b id="speed">0</b><span class="cap">km/h</span>
         <div id="boost"></div>
         <span class="cap boost-cap">Boost <kbd>Shift</kbd></span>
+        <div id="vision"><span class="cap">Night vision <kbd>R</kbd></span><span class="bar"><i id="eye-bar"></i></span></div>
       </div>
       <section id="race" hidden><b><span id="race-place"></span><small id="race-of"></small></b><div><strong id="race-gate"></strong><span id="race-time"></span></div></section>
       <div id="ask" hidden><kbd id="ask-key">F</kbd><span id="ask-text"></span></div>
@@ -36,6 +38,17 @@
       <div id="tags"></div>
       <div id="hint"></div>
     </div>
+
+    <div id="touch" hidden>
+      <div id="stick"><i></i></div>
+      <nav><button data-key="Escape" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16" /></svg></button><button data-key="KeyV" aria-label="Photo mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /></svg></button></nav>
+      <button id="pad-boost" data-hold="ShiftLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" /></svg>Boost</button>
+      <button id="pad-drift" data-hold="Space"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c0-9 5-14 14-14M13 2l5 4-5 4" /></svg>Drift</button>
+      <button id="pad-brake" data-hold="KeyS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>Brake</button>
+      <button id="pad-eye" data-hold="KeyR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></svg>Night</button>
+      <button id="pad-hack" data-hold="KeyE" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z" /></svg>Hack</button>
+    </div>
+    <div id="turn"><b>Turn your phone sideways</b><span>The cat needs the whole road.</span><button id="tall" class="ghost">Play upright</button></div>
 
     <div id="talk" role="dialog" aria-labelledby="talk-name" hidden>
       <canvas id="talk-face" width="400" height="400"></canvas>
@@ -47,13 +60,14 @@
         <p class="stamp">BEZPOSREDNIK · CE-86</p>
         <h1>CYBER<br />CAT</h1>
         <p class="lead">Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.</p>
-        <div class="row"><button id="start">Start shift</button><button id="race-ghost" class="ghost" hidden>Race your ghost</button><button id="to-garage" class="ghost">Garage</button></div>
+        <div class="row"><button id="start">Start shift</button><button id="race-ghost" class="ghost" hidden>Race your ghost</button><button id="to-garage" class="ghost">Garage</button><claude-share hidden><button class="ghost">Share</button></claude-share></div>
         <dl class="keys">
           <div><dt><kbd>WASD</kbd></dt><dd>ride</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>boost</dd></div>
           <div><dt><kbd>Space</kbd></dt><dd>drift, air tricks</dd></div>
           <div><dt><kbd>E</kbd></dt><dd>hack drones</dd></div>
-          <div><dt><kbd>Q</kbd></dt><dd>purr to strays</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>night vision</dd></div>
+          <div><dt><kbd>Q</kbd></dt><dd>purr</dd></div>
           <div><dt><kbd>F</kbd></dt><dd>race a gang</dd></div>
           <div><dt><kbd>V</kbd></dt><dd>photo mode</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>look back</dd></div>
@@ -77,7 +91,7 @@
     </div>
 
     <div id="pause" class="screen" hidden>
-      <div class="sheet"><h2>Paused</h2><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="quit" class="ghost">End shift</button></div>
+      <div class="sheet"><h2>Paused</h2><div class="row"><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="gfx" class="ghost"></button><button id="quit" class="ghost">End shift</button></div></div>
     </div>
 
     <div id="over" class="screen" hidden>
@@ -89,7 +103,7 @@
       </div>
     </div>
 
-    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><kbd>Enter</kbd> next <kbd>V</kbd> photo <kbd>Esc</kbd> back</p></div>
+    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><button data-key="Enter"><kbd>Enter</kbd> Next</button><button data-key="KeyV"><kbd>V</kbd> Photo</button><button data-key="Escape"><kbd>Esc</kbd> Back</button></p></div>
 
     <div id="photo" hidden>
       <div class="deck">
@@ -102,8 +116,9 @@
         </div>
         <div class="row"><button id="photo-save">Save photo</button><button id="photo-close" class="ghost">Back</button></div>
       </div>
-      <p>Drag to orbit, right-drag to move, scroll to get closer. <kbd>H</kbd> hide panel</p>
+      <p><span class="mouse">Drag to orbit, right-drag to move, scroll to get closer. <kbd>H</kbd> hide panel</span><span class="finger">Drag to orbit, pinch to get closer</span></p>
       <i id="photo-flash"></i>
+      <div id="shot" hidden><img id="shot-img" alt="Your photo of the cat" /><p>Press and hold the photo to save it</p><button id="shot-close">Close</button></div>
     </div>
 
     <div id="load"><b>CYBERCAT</b><span>Powering up the neon…</span></div>

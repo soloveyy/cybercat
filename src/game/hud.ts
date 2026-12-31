@@ -3,10 +3,19 @@ import { GRID, HEX, LIMIT, PITCH, PLAZA } from '../config';
 import { clamp, cutout, loadImage } from '../core/util';
 import type { CityMap } from '../world/map';
 import { CARGO } from './cargo';
-import { GOLD, type Orders } from './orders';
+import { GOLD, LATE, type Orders } from './orders';
 
 export type Mug = 'wink' | 'angry' | 'happy' | 'smirk' | 'worried';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Подсказки называют клавиши, а на телефоне у кнопок свои имена. */
+const FINGER = [
+  ['Left thumb steers and rides, pull it down to brake', 'Left thumb rides and steers. Pull down to brake'],
+  ['Hold E to hack a drone with the cyber eye, or lose them in the alleys', 'Hold Hack to drop a drone, or lose them in alleys'],
+  ['Stop and hold Q: a good purr calms anyone. Leave and you get half pay', 'Stop and hold the purr button to calm the client'],
+  ['Hold Space in a turn to drift. Drifting charges your Shift boost', 'Hold Drift in a turn: drifting charges boost'],
+  ['Hold Space', 'Hold Drift'], ['your Shift boost', 'your boost'], ['hold Q:', 'hold the purr button:'], ['Hold E to', 'Hold Hack to'],
+] as const;
 
 /** Интерфейс поверх сцены: обычные HTML и CSS, карта и портрет — на canvas. */
 export class Hud {
@@ -63,6 +72,7 @@ export class Hud {
   /** Прицел кибер-глаза на дроне: кольцо заполняется по ходу взлома. */
   reticle(p: THREE.Vector3 | null, k: number, active: number, cam?: THREE.PerspectiveCamera) {
     const e = $('eye');
+    $('pad-hack').hidden = !p;
     if (!p || !cam) return void (e.hidden = true);
     const v = this.v.copy(p).project(cam);
     e.hidden = v.z > 1;
@@ -97,9 +107,15 @@ export class Hud {
     this.set('ask-text', t?.text ?? '');
     this.set('ask-key', t?.key ?? '');
   }
-  /** Заполнение подсказки, пока держат клавишу. */
-  charge(k: number) {
-    $('ask').style.setProperty('--k', `${Math.round(k * 100)}%`);
+  /** Заполнение подсказки, пока держат клавишу. Видно только у той, что сейчас на экране. */
+  charge(id: string, k: number) {
+    if ([...this.prompts.keys()].pop() === id) $('ask').style.setProperty('--k', `${Math.round(k * 100)}%`);
+  }
+  /** Заряд ночного зрения. */
+  vision(k: number, on: boolean) {
+    $('eye-bar').style.transform = `scaleX(${k.toFixed(3)})`;
+    $('vision').classList.toggle('act', on);
+    $('vision').classList.toggle('low', !on && k < 0.2);
   }
   /** Счёт против призрака. */
   versus(d: number | null) {
@@ -119,11 +135,17 @@ export class Hud {
     this.set('race-time', `${r.time.toFixed(1)} s`);
   }
   hint(t: string) {
+    if (document.body.classList.contains('touch')) for (const [a, b] of FINGER) t = t.replace(a, b);
     this.set('hint', t);
+    // Успели прочитать — и убираем: совет не должен закрывать дорогу.
+    this.hintT = 2.4 + t.length * 0.055;
+    $('hint').classList.remove('gone');
   }
+  private hintT = 0;
 
   update(dt: number, t: number, s: { clock: number; cash: number; speed: number; boost: number; boosting: boolean; pos: THREE.Vector3; heading: number; cam: THREE.PerspectiveCamera; cars: { x: number; z: number }[] }, o: Orders) {
     this.mugHold -= dt;
+    if (this.hintT > 0 && (this.hintT -= dt) <= 0) $('hint').classList.add('gone');
     this.set('clock', String(Math.max(0, Math.ceil(s.clock))));
     $('clock').parentElement!.classList.toggle('low', s.clock < 10);
     this.set('cash', Math.round(s.cash).toLocaleString('en-US'));
@@ -139,13 +161,14 @@ export class Hud {
     const c = o.current, bill = $('bill');
     bill.classList.toggle('drop', !!c);
     const near = c ?? o.offers.find((q) => q.stop === o.target(s.pos)) ?? o.offers[0];
-    this.set('bill-cap', c ? 'Deliver to' : 'Nearest pickup');
+    bill.classList.toggle('late', !!c && o.late);
+    this.set('bill-cap', c ? (o.late ? 'Late! The client is furious' : 'Deliver to') : 'Nearest pickup');
     this.set('bill-to', c ? c.client : near.stop.name);
     this.set('bill-item', c ? `Inside: ${c.item}${o.intact < 0.995 ? `. ${Math.round(o.intact * 100)}% intact` : ''}` : `Pick up: ${near.item}${CARGO[near.cargo].label ? `. ${CARGO[near.cargo].label}` : ''}`);
-    const k = c ? clamp(o.left / c.time) : 1;
+    const k = c ? clamp(o.left / (o.late ? LATE : c.time)) : 1;
     $('bill-bar').style.transform = `scaleX(${k.toFixed(3)})`;
     this.set('bill-time', c ? `${Math.max(0, o.left).toFixed(1)} s` : `${Math.round(near.dist)} m trip`);
-    this.set('bill-pay', `${near.pay} zł + tips`);
+    this.set('bill-pay', o.late ? `${near.pay} zł, no tips` : `${near.pay} zł + tips`);
 
     this.drawMug(t);
     this.drawMap(s, o);
@@ -225,8 +248,8 @@ export class Hud {
     g.globalAlpha = 0.95;
     g.drawImage(this.base, -R, -R);
     g.globalAlpha = 1;
-    g.strokeStyle = o.accent;
-    g.lineWidth = 6;
+    g.strokeStyle = o.trail;
+    g.lineWidth = o.cut ? 8 : 6;
     g.lineJoin = 'round';
     g.beginPath();
     g.moveTo(s.pos.x, s.pos.z);
@@ -275,24 +298,31 @@ export class Hud {
   private drawTags(s: { pos: THREE.Vector3; cam: THREE.PerspectiveCamera }, o: Orders) {
     const goal = o.target(s.pos);
     const list = o.guide ? [{ s: o.guide, n: 'Gate' }] : o.current ? [{ s: o.current.dest, n: o.current.dest.y ? 'Client on the roof' : 'Client' }] : o.offers.map((q) => ({ s: q.stop, n: `${q.story !== undefined ? `★ ${q.client} · ` : ''}${q.pay} zł${CARGO[q.cargo].label ? ` · ${CARGO[q.cargo].label}` : ''}` }));
-    this.tags.forEach((el, i) => {
-      const q = list[i];
+    const slim = innerWidth < 520, low = innerHeight < 520 || slim, tiny = innerHeight < 340 && !slim, high = low ? 22 : 31, put: [number, number, number][] = [];
+    // Первой ставим метку цели, остальные уступают ей место.
+    const order = this.tags.map((_, i) => i).sort((a, b) => Number(list[b]?.s === goal) - Number(list[a]?.s === goal) || a - b);
+    for (const i of order) {
+      const el = this.tags[i], q = list[i];
       el.hidden = !q;
-      if (!q) return;
+      if (!q) continue;
       const v = this.v.set(q.s.x, 7 + (q.s.y ?? 0), q.s.z).applyMatrix4(s.cam.matrixWorldInverse), behind = v.z > 0;
       const main = q.s === goal;
       v.applyMatrix4(s.cam.projectionMatrix);
       let x = behind ? -v.x : v.x, y = behind ? -1 : v.y;
       if (behind) x = Math.sign(x) || 1;
       // За кадром подсказываем направление только к текущей цели.
-      if (!main && (behind || Math.abs(v.x) > 0.96)) {
+      if (!main && (low || behind || Math.abs(v.x) > 0.96)) {
         el.hidden = true;
-        return;
+        continue;
       }
-      const px = clamp((x * 0.5 + 0.5) * innerWidth, 270, innerWidth - 310), py = clamp((0.5 - y * 0.5) * innerHeight, 150, innerHeight - 270);
+      // Не заезжаем на приборы: на низком экране телефона они стоят теснее.
+      const px = clamp((x * 0.5 + 0.5) * innerWidth, slim ? 78 : tiny ? 150 : low ? 210 : 270, innerWidth - (slim ? 78 : tiny ? 250 : low ? 330 : 310)), y0 = tiny ? innerHeight * 0.36 : slim ? Math.max(326, innerHeight * 0.4) : low ? 124 : 150, top = clamp((0.5 - y * 0.5) * innerHeight, y0, Math.max(y0, innerHeight - (slim ? 340 : tiny ? 130 : low ? 170 : 270)));
+      const txt = `${q.n}|${Math.round(Math.hypot(q.s.x - s.pos.x, q.s.z - s.pos.z))} m`, half = txt.length * (low ? 3.9 : 4.6) + 8;
+      let py = top;
+      for (let n = 0; n < 3; n++) for (const [ax, ay, ah] of put) if (Math.abs(ax - px) < half + ah && Math.abs(ay - py) < high) py = ay + high;
+      put.push([px, py, half]);
       el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
       el.style.setProperty('--t', !o.guide && (o.current ?? o.offers[i])?.story !== undefined ? GOLD : o.accent);
-      const txt = `${q.n}|${Math.round(Math.hypot(q.s.x - s.pos.x, q.s.z - s.pos.z))} m`;
       if (el.dataset.t !== txt) {
         el.dataset.t = txt;
         const [a, b] = txt.split('|');
@@ -301,6 +331,6 @@ export class Hud {
         sm.textContent = b;
         el.append(sm);
       }
-    });
+    }
   }
 }

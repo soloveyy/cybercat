@@ -203,7 +203,7 @@ export class Rivals {
     for (const c of this.list) if (c.on) this.race(c, dt);
     // Место: пройденные ворота плюс близость к следующим.
     const g = this.gates[Math.min(this.gate, this.gates.length - 1)], mine = this.gate * 1000 - Math.hypot(g.x - car.pos.x, g.z - car.pos.z);
-    this.place = 1 + this.list.filter((c) => c.on && (c.done || c.prog > mine)).length;
+    this.place = 1 + this.finished + this.list.filter((c) => c.on && !c.done && c.prog > mine).length;
     this.arches.forEach((a, i) => {
       const q = this.gates[this.gate + i];
       a.visible = !!q;

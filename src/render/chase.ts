@@ -81,7 +81,8 @@ export class ChaseCamera {
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(px + s * 4.2, this.y + 1.18, pz + c * 4.2);
     this.cam.rotateZ(-v.lean * 0.13 + n(33, 2) * sh * 0.12);
-    const fov = 62 + k * 15 + b * 13;
+    // Вертикальный экран узкий: раскрываем угол, чтобы видеть перекрёстки.
+    const fov = 62 + k * 15 + b * 13 + clamp((1 - this.cam.aspect) * 1.8, 0, 1) * 15;
     if (Math.abs(this.cam.fov - fov) > 0.01) {
       this.cam.fov = damp(this.cam.fov, fov, 4.5, dt);
       this.cam.updateProjectionMatrix();

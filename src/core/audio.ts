@@ -1,7 +1,7 @@
 import { clamp } from './util';
 
 /** Весь звук синтезируется: мотор, шины, дождь, эффекты и дарксинт-луп. */
-export type SoundName = 'purr' | 'meow' | 'hiss' | 'blip' | 'thunder' | 'gate' | 'beep' | 'siren' | 'lock' | 'emp' | 'hack' | 'hacked' | 'boom' | 'glass' | 'thud' | 'pickup' | 'deliver' | 'fail' | 'crash' | 'near' | 'turbo' | 'jump' | 'land' | 'tick' | 'honk' | 'ui';
+export type SoundName = 'scan' | 'unscan' | 'grump' | 'purr' | 'meow' | 'hiss' | 'blip' | 'thunder' | 'gate' | 'beep' | 'siren' | 'lock' | 'emp' | 'hack' | 'hacked' | 'boom' | 'glass' | 'thud' | 'pickup' | 'deliver' | 'fail' | 'crash' | 'near' | 'turbo' | 'jump' | 'land' | 'tick' | 'honk' | 'ui';
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -15,7 +15,13 @@ export class Sound {
   private duck!: BiquadFilterNode;
   private step = 0;
   private next = 0;
-  muted = localStorage.getItem('cybercat.muted') === '1';
+  muted = (() => {
+    try {
+      return localStorage.getItem('cybercat.muted') === '1';
+    } catch {
+      return false;
+    }
+  })();
 
   start() {
     if (this.ctx) return void this.ctx.resume();
@@ -70,7 +76,11 @@ export class Sound {
   }
   toggle() {
     this.muted = !this.muted;
-    localStorage.setItem('cybercat.muted', this.muted ? '1' : '0');
+    try {
+      localStorage.setItem('cybercat.muted', this.muted ? '1' : '0');
+    } catch {
+      // Хранилище закрыто: просто не запомним.
+    }
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
   }
 
@@ -171,6 +181,9 @@ export class Sound {
     if (k === 'jump') this.tone('sine', 260, 620, t, 0.01, 0.1, 0.22);
     if (k === 'land') this.tone('sine', 120, 45, t, 0.002, 0.45, 0.16), this.hiss(t, 0.2, 0.12, 'lowpass', 900);
     if (k === 'crash') this.tone('sine', 170, 38, t, 0.002, 0.75 * p, 0.28), this.hiss(t, 0.55 * p, 0.3, 'lowpass', 2600), this.tone('square', 1900, 700, t, 0.002, 0.05 * p, 0.14);
+    if (k === 'scan') this.tone('sine', 280, 1650, t, 0.02, 0.12, 0.42), this.tone('triangle', 560, 3300, t + 0.05, 0.02, 0.035, 0.4), this.hiss(t, 0.1, 0.5, 'bandpass', 3400);
+    if (k === 'unscan') this.tone('sine', 1100, 240, t, 0.01, 0.09, 0.26);
+    if (k === 'grump') for (const [i, f] of [190, 150, 118].entries()) this.tone('sawtooth', f, f * 0.72, t + i * 0.13, 0.015, 0.15, 0.1, this.master, 900);
     if (k === 'purr') this.tone('sawtooth', 58 * p, 46 * p, t, 0.006, 0.13, 0.03, this.master, 520);
     if (k === 'meow') this.tone('sawtooth', 560, 880, t, 0.05, 0.06, 0.16, this.master, 2600), this.tone('sawtooth', 860, 430, t + 0.18, 0.02, 0.07, 0.34, this.master, 2200);
     if (k === 'hiss') this.tone('sawtooth', 1900, 2600, t, 0.02, 0.025, 0.3, this.master, 6500);

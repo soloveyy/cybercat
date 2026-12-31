@@ -7,6 +7,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const FILTERS = ['Clean', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyber eye'];
 const MOODS: [Mood, string][] = [['smirk', 'Smirk'], ['angry', 'Fierce'], ['happy', 'Happy'], ['shock', 'Shocked']];
 
+/** Сохранение файлов, когда игра открыта как артефакт Claude: обычное скачивание там запрещено. */
+interface Saver { save(f: { filename: string; data: Blob }): Promise<unknown> }
+const host = (window as { claude?: { use(n: string): Promise<unknown> } }).claude;
+
 /** Фоторежим: мир замер, камера свободна. */
 export class Photo {
   mood: Mood | null = null;
@@ -18,6 +22,7 @@ export class Photo {
   private pan = { x: 0, y: 0 };
   private to = { yaw: 0, pitch: 0.2, dist: 4 };
   private filter = 0;
+  private saver: Saver | null = null;
 
   constructor(private g: Game, private pipe: Pipeline, private subject: () => { x: number; y: number; z: number }) {
     const chips = (id: string, names: string[], f: (i: number) => void) =>
@@ -32,22 +37,38 @@ export class Photo {
     for (const id of ['photo-fov', 'photo-roll', 'photo-speed']) $(id).addEventListener('input', () => this.lens());
     $('photo-save').onclick = () => ($('photo-save').blur(), void this.save());
     $('photo-close').onclick = () => this.onClose();
+    $('shot-close').onclick = () => this.unshow();
+    host?.use('downloads').then((d) => (this.saver = d as Saver | null)).catch(() => {});
     const stage = $('stage');
-    let drag: { x: number; y: number; pan: boolean } | null = null;
+    let drag: { x: number; y: number; pan: boolean } | null = null, gap = 0;
+    const fingers = new Map<number, { x: number; y: number }>(), span = () => {
+      const [a, b] = [...fingers.values()];
+      return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
     stage.addEventListener('pointerdown', (e) => {
       if (!this.on) return;
       drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      gap = span();
       stage.setPointerCapture(e.pointerId);
     });
     stage.addEventListener('pointermove', (e) => {
       if (!this.on || !drag) return;
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size > 1) {
+        // Два пальца: щипок приближает.
+        const g = span();
+        if (gap && g) this.to.dist = clamp((this.to.dist * gap) / g, 1.1, 16);
+        gap = g;
+        return;
+      }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX;
       drag.y = e.clientY;
       if (drag.pan) (this.pan.x = clamp(this.pan.x - dx * 0.0016 * this.dist, -3, 3)), (this.pan.y = clamp(this.pan.y + dy * 0.0016 * this.dist, -1.2, 3));
       else (this.to.yaw -= dx * 0.006), (this.to.pitch = clamp(this.to.pitch + dy * 0.005, -0.32, 1.35));
     });
-    for (const n of ['pointerup', 'pointercancel']) stage.addEventListener(n, () => (drag = null));
+    for (const n of ['pointerup', 'pointercancel']) stage.addEventListener(n, (e) => (fingers.delete((e as PointerEvent).pointerId), (gap = 0), (drag = null)));
     stage.addEventListener('contextmenu', (e) => this.on && e.preventDefault());
     addEventListener('wheel', (e) => this.on && (this.to.dist = clamp(this.to.dist * Math.exp(e.deltaY * 0.0011), 1.1, 16)), { passive: true });
   }
@@ -68,6 +89,7 @@ export class Photo {
     this.setMood(null);
   }
   close() {
+    this.unshow();
     this.on = false;
     this.mood = null;
     this.pipe.lens.uniforms.uFilter.value = 0;
@@ -139,10 +161,28 @@ export class Photo {
     f.classList.remove('go');
     void f.offsetWidth;
     f.classList.add('go');
+    const filename = `cybercat-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    if (this.saver) {
+      // Отказ игрока уважаем, при любой другой ошибке показываем снимок на экране.
+      return void this.saver.save({ filename, data: b }).catch((e: { code?: string }) => e?.code !== 'declined' && this.show(b));
+    }
+    if (host) return this.show(b);
     const a = document.createElement('a'), url = URL.createObjectURL(b);
     a.href = url;
-    a.download = `cybercat-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  /** Снимок во весь экран: его можно сохранить долгим нажатием или правой кнопкой. */
+  private show(b: Blob) {
+    this.unshow();
+    $<HTMLImageElement>('shot-img').src = URL.createObjectURL(b);
+    $('shot').hidden = false;
+  }
+  private unshow() {
+    const i = $<HTMLImageElement>('shot-img');
+    if (i.src) URL.revokeObjectURL(i.src);
+    i.removeAttribute('src');
+    $('shot').hidden = true;
   }
 }

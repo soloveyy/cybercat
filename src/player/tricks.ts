@@ -24,7 +24,7 @@ export class Tricks {
   update(dt: number, c: Controls, air: boolean): Kind | null {
     let out: Kind | null = null;
     if (air) {
-      const want: Kind | null = !c.drift ? null : c.brake ? 'Backflip' : c.steer ? 'Spin' : c.throttle ? 'Front flip' : null;
+      const want: Kind | null = !c.drift ? null : c.brake ? 'Backflip' : Math.abs(c.steer) > 0.5 ? 'Spin' : c.throttle ? 'Front flip' : null;
       if (!this.kind && want) (this.kind = want), (this.a = 0), (this.sign = want === 'Spin' ? -Math.sign(c.steer) : want === 'Backflip' ? -1 : 1);
       if (this.kind) {
         // Отпустил рано — докручивает сам, если прошёл хотя бы треть.

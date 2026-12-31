@@ -150,6 +150,8 @@ export class Strays {
     this.buddy.userData = { head: m.head, tail: m.tail };
   }
 
+  /** Ночное зрение показывает котов на карте издалека. */
+  scan = false;
   update(dt: number, t: number) {
     const { car, hud, input, sound, fx, city } = this.g, p = car.pos;
     let here: Stray | null = null;
@@ -162,7 +164,7 @@ export class Strays {
         continue;
       }
       s.obj.visible = d < 130;
-      if (d < 110 && (s.y < 1 || p.y > 3 || d < 60)) hud.marks.push({ x: s.x, z: s.z, c: '#ffdcb0', r: 7 });
+      if (d < (this.scan ? 300 : 110) && (this.scan || s.y < 1 || p.y > 3 || d < 60)) hud.marks.push({ x: s.x, z: s.z, c: '#ffdcb0', r: 7 });
       if (d > 60) continue;
       if (s.mode === 'flee') {
         // Прыжками прочь от скутера, по пути огибая стены.
@@ -200,7 +202,7 @@ export class Strays {
       if (Math.random() < dt * 14) fx.emit(here.x + (Math.random() - 0.5) * 0.4, here.y + 0.7, here.z + (Math.random() - 0.5) * 0.4, 0, 0.9, 0, 3.2, 0.7, 1.7, 0.8, 0.07, -0.4);
       if (this.k >= 1) this.tame(here);
     } else this.k = Math.max(0, this.k - dt * 0.7);
-    hud.charge(this.k);
+    hud.charge('purr', this.k);
     const b = this.buddy.userData as { head?: THREE.Object3D; tail?: THREE.Object3D };
     if (b.head && b.tail) {
       b.head.rotation.set(-0.05, Math.sin(t * 0.7) * 0.8, car.steer * -0.2);

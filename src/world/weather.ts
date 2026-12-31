@@ -19,6 +19,8 @@ export class Weather {
   rain = 1;
   wind = 1.6;
   grip = 1;
+  /** Ночное зрение: насколько глаз пробивает туман. */
+  see = 0;
   flash = 0;
   tod = 0.3;
   onChange: (label: string) => void = () => {};
@@ -76,12 +78,13 @@ export class Weather {
     const smooth = (x: number) => x * x * (3 - 2 * x), dull = clamp(1.25 - this.rain * 0.22, 0.5, 1);
     const dusk = smooth(near(0, 0.21)) * dull, dawn = smooth(near(0.74, 0.18)) * dull;
     shared.uAtm.value.set(dusk, this.flash * this.flash, dawn);
-    shared.uFogK.value = this.fog;
+    const fog = this.fog * (1 - this.see * 0.72);
+    shared.uFogK.value = fog;
     shared.uWet.value = this.wet;
     shared.uRain.value = this.rain;
     // Встроенные материалы получают то же самое через цвет и плотность тумана сцены.
     this.f.color.setRGB(dusk, this.flash * this.flash, dawn);
-    this.f.density = this.fog;
+    this.f.density = fog;
     this.hemi.intensity = 0.75 + dusk * 0.7 + dawn * 0.9 + this.flash * 5;
     this.hemi.color.setRGB(0.1 + dusk * 0.5 + dawn * 0.16, 0.16 + dusk * 0.12 + dawn * 0.2, 0.42 + dawn * 0.3);
   }
