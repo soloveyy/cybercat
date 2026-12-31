@@ -9,11 +9,15 @@ export interface Save {
   cats: string[];
   story: { step: number; flags: Record<string, string> };
   races: Record<string, number>;
+  /** Первая поездка с подсказками пройдена или пропущена. */
+  taught: boolean;
+  /** Имя в таблице заезда дня. */
+  name: string;
   /** auto сам решает по устройству и скорости кадров. */
   gfx: 'auto' | 'high' | 'light';
 }
 const KEY = 'cybercat.save';
-const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], cats: [], story: { step: 0, flags: {} }, races: {}, gfx: 'auto' });
+const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], cats: [], story: { step: 0, flags: {} }, races: {}, taught: false, name: '', gfx: 'auto' });
 
 function read(): Save {
   try {

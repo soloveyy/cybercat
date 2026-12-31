@@ -43,6 +43,16 @@ export class Physics {
       const d = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
       if (d) fixed(d, 0, 0, 0);
     }
+    for (const m of map.mounds) {
+      const pts: number[] = [];
+      for (let i = 0; i <= 6; i++) for (let k = 0; k < 20; k++) pts.push(m.x + Math.sin((k / 20) * 6.2832) * m.r * (1 - i / 6), CURB + m.h * (0.5 + 0.5 * Math.cos(Math.PI * (1 - i / 6))), m.z + Math.cos((k / 20) * 6.2832) * m.r * (1 - i / 6));
+      const ix: number[] = [];
+      for (let i = 0; i < 6; i++) for (let k = 0; k < 20; k++) {
+        const a = i * 20 + k, b = i * 20 + ((k + 1) % 20);
+        ix.push(a, b, a + 20, b, b + 20, a + 20);
+      }
+      fixed(RAPIER.ColliderDesc.trimesh(new Float32Array(pts), new Uint32Array(ix)), 0, 0, 0);
+    }
     this.player = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -40, 0));
     this.playerCol = w.createCollider(RAPIER.ColliderDesc.cuboid(0.36, 0.7, 0.95).setTranslation(0, 0.8, 0).setFriction(0.3).setCollisionGroups(GROUP.player), this.player);
   }

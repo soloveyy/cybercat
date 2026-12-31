@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, wrapAngle } from '../core/util';
+import { clamp, damp, rng, wrapAngle } from '../core/util';
 import { shared } from '../render/glsl';
 
 export type Sky = 'rain' | 'storm' | 'clear' | 'fog';
@@ -34,16 +34,28 @@ export class Weather {
 
   constructor(private f: THREE.FogExp2, private hemi: THREE.HemisphereLight) {}
 
-  /** Начало смены: время суток и погода зависят от её номера. */
-  begin(n: number) {
-    this.tod = [0.3, 0.02, 0.62][n % 3];
-    this.set((['rain', 'clear', 'fog', 'storm', 'rain'] as const)[n % 5]);
+  /** Случай, по которому погода меняется. У заезда дня он общий для всех. */
+  private r: () => number = Math.random;
+
+  private static first(n: number) {
+    return { tod: [0.3, 0.02, 0.62][n % 3], sky: (['rain', 'clear', 'fog', 'storm', 'rain'] as const)[n % 5] };
+  }
+  /** С какой погоды начнётся смена номер n. */
+  static preview(n: number) {
+    return `${['Night', 'Dusk', 'Before dawn'][n % 3]}, ${{ rain: 'steady rain', storm: 'storm', clear: 'clear sky', fog: 'fog' }[Weather.first(n).sky]}`;
+  }
+  /** Начало смены: время суток и погода зависят от её номера, а с зерном повторяются и все перемены. */
+  begin(n: number, seed = 0) {
+    const f = Weather.first(n);
+    this.r = seed ? rng(seed) : Math.random;
+    this.tod = f.tod;
+    this.set(f.sky);
     const k = KINDS[this.kind];
     Object.assign(this, { rain: k.rain, wet: k.wet, fog: k.fog, wind: k.wind, grip: k.grip, left: 55, flash: 0 });
   }
   set(k: Sky) {
     this.kind = k;
-    this.left = 45 + Math.random() * 25;
+    this.left = 45 + this.r() * 25;
   }
   update(dt: number, play: boolean) {
     const k = KINDS[this.kind];
@@ -51,7 +63,7 @@ export class Weather {
       this.tod = (this.tod + dt / DAY) % 1;
       this.left -= dt;
       if (this.left < 0) {
-        this.set(k.next[Math.floor(Math.random() * k.next.length)]);
+        this.set(k.next[Math.floor(this.r() * k.next.length)]);
         this.onChange(KINDS[this.kind].label);
       }
     }

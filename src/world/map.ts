@@ -4,7 +4,9 @@ import { clamp, smooth, toAxis } from '../core/util';
 /** deck — по крыше можно ездить. */
 export interface AABB { x0: number; x1: number; z0: number; z1: number; h: number; deck?: boolean }
 /** Трамплин: (x, z) — нижний край, yaw — направление подъёма. */
-export interface Ramp { x: number; z: number; yaw: number; len: number; w: number; h: number; /** Высота основания: у трамплинов на крышах. */ y0?: number }
+export interface Ramp { x: number; z: number; yaw: number; len: number; w: number; h: number; /** Высота основания: у трамплинов на крышах. */ y0?: number; /** Половина горба в переулке: ящики за ней не ставим. */ hump?: boolean }
+/** Курган: плавный холм, на который можно заехать. */
+export interface Mound { x: number; z: number; r: number; h: number }
 /** Крыша депо, куда принимают заказы: via — въезд на пандус и его верх. */
 export interface Roof { x: number; z: number; y: number; a: [number, number]; b: [number, number]; via: [number, number][]; side: [number, number] }
 
@@ -15,8 +17,9 @@ export class CityMap {
   readonly boxes: AABB[] = [];
   readonly ramps: Ramp[] = [];
   readonly roofs: Roof[] = [];
-  /** Переулок квартала: 'x' — идёт вдоль x, 'z' — вдоль z. */
-  readonly alleys = new Map<string, 'x' | 'z'>();
+  readonly mounds: Mound[] = [];
+  /** Переулок квартала: 'x' — идёт вдоль x, 'z' — вдоль z, '+' — крест. */
+  readonly alleys = new Map<string, 'x' | 'z' | '+'>();
   private hash = new Map<number, AABB[]>();
 
   private key(x: number, z: number) {
@@ -56,8 +59,28 @@ export class CityMap {
     let d = Math.min(ax, az) - HALF_ROAD;
     const bi = Math.floor(x / PITCH), bj = Math.floor(z / PITCH);
     const al = this.alleys.get(bi + ',' + bj);
-    if (al) d = Math.min(d, Math.abs(al === 'z' ? x - (bi + 0.5) * PITCH : z - (bj + 0.5) * PITCH) - 3);
-    return CURB * smooth(0, 0.5, clamp(d, 0, 1));
+    const lx = Math.abs(x - (bi + 0.5) * PITCH) - 3, lz = Math.abs(z - (bj + 0.5) * PITCH) - 3;
+    if (al) d = Math.min(d, al === 'z' ? lx : al === 'x' ? lz : Math.min(lx, lz));
+    return CURB * smooth(0, 0.5, clamp(d, 0, 1)) + this.hill(x, z);
+  }
+  private hill(x: number, z: number) {
+    for (const m of this.mounds) {
+      const d = Math.hypot(x - m.x, z - m.z);
+      if (d < m.r) return m.h * (0.5 + 0.5 * Math.cos((Math.PI * d) / m.r));
+    }
+    return 0;
+  }
+  /** Уклон под точкой: насколько растёт высота вдоль x и z. На ровном месте null. */
+  grade(x: number, z: number): [number, number] | null {
+    const r = this.rampAt(x, z)?.ramp;
+    if (r) return [(r.h / r.len) * Math.sin(r.yaw), (r.h / r.len) * Math.cos(r.yaw)];
+    for (const m of this.mounds) {
+      const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
+      if (d >= m.r) continue;
+      const k = d < 0.01 ? 0 : (-m.h * Math.PI * 0.5 * Math.sin((Math.PI * d) / m.r)) / m.r / d;
+      return [dx * k, dz * k];
+    }
+    return null;
   }
   /** Высота опоры под точкой. y — откуда смотрим: крыша считается, только если мы не ниже неё. */
   heightAt(x: number, z: number, y = 0) {

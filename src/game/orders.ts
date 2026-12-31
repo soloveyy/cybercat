@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GRID, HEX, NO_REFLECT, PITCH, col } from '../config';
-import { clamp, rng } from '../core/util';
+import { clamp, rng, smooth } from '../core/util';
 import { glowMaterial } from '../render/glsl';
+import { type ZoneId, zoneOf } from '../world/district';
 import type { CityMap } from '../world/map';
 import { armorMaterial } from '../player/materials';
 import { CARGO, type Cargo } from './cargo';
@@ -48,6 +49,8 @@ export class Orders {
   /** Встреча у двери: настроение клиента или null, пока разговор не окончен. */
   greet: (dt: number, o: Offer, here: boolean) => Mood | null = () => 'ok';
   private met = false;
+  /** Урок: заказ не остывает. */
+  calm = false;
   /** Чужая цель для навигатора: ворота гонки. Пока она есть, заказы скрыты. */
   guide: Stop | null = null;
   /** Даёт сюжету заменить одно из предложений. */
@@ -125,8 +128,13 @@ export class Orders {
     });
     return list.length ? this.pick(list) : this.pick(this.stops);
   }
-  /** Случайная точка у дороги на расстоянии a–b от p. */
-  somewhere(p: THREE.Vector3, a: number, b: number) {
+  /** Случайная точка у дороги на расстоянии a–b от p. zone — желательно в этом районе. */
+  somewhere(p: THREE.Vector3, a: number, b: number, zone?: ZoneId) {
+    const home = this.stops.filter((s) => {
+      const d = Math.abs(s.x - p.x) + Math.abs(s.z - p.z);
+      return zoneOf(s.x, s.z) === zone && d >= a && d <= b * 1.4;
+    });
+    if (home.length) return this.pick(home);
     return this.near(p.x, p.z, a, b, this.offers.map((o) => o.stop));
   }
   private refill(p: { x: number; z: number }, first = false) {
@@ -140,10 +148,26 @@ export class Orders {
       const dist = Math.abs(dest.x - stop.x) + Math.abs(dest.z - stop.z);
       // Первый заказ смены простой, дальше особые грузы попадаются всё чаще.
       const cargo: Cargo = this.done && this.r() < 0.35 + k * 0.2 ? this.pick(['soup', 'glass', 'bomb', 'fuel'] as const) : 'plain', c = CARGO[cargo];
-      this.offers.push({ stop, dest, item: this.pick(c.items), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
+      this.offers.push({ stop, dest, item: this.pick(c.items), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 : 1) * (zoneOf(dest.x, dest.z) === 'huta' ? 1.25 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
     }
     this.decorate(this.offers);
     this.show();
+  }
+  /** Кот уже у клиента, идёт разговор. */
+  get arrived() {
+    return this.met;
+  }
+  /** Единственный заказ между двумя точками: для урока. */
+  only(from: { x: number; z: number }, to: { x: number; z: number }, client: string) {
+    const at = (p: { x: number; z: number }) => this.stops.reduce((a, s) => (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? s : a));
+    const stop = at(from), dest = at(to), dist = Math.abs(dest.x - stop.x) + Math.abs(dest.z - stop.z);
+    this.offers = [{ stop, dest, item: 'warm pierogi', cargo: 'plain', client, dist, pay: 80, time: 60 }];
+    this.show();
+  }
+  /** Счёт доставок с нуля и новые заказы рядом: конец урока. */
+  fresh(p: { x: number; z: number }) {
+    this.done = this.combo = this.failed = this.style = 0;
+    this.refill(p, true);
   }
   /** Ближайшая крыша, но не вплотную к точке s. */
   roofNear(s: Stop) {
@@ -177,7 +201,7 @@ export class Orders {
 
   update(dt: number, t: number, p: THREE.Vector3, ev: { pickup(o: Offer): void; deliver(r: Result): void; late(o: Offer): void; fail(o: Offer): void }) {
     this.beacons.forEach((b, i) => {
-      b.update(t);
+      b.update(t, p);
       b.group.visible = !this.guide && (this.current ? !i : !!this.offers[i]);
     });
     (this.chev.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(col(this.trail, this.cut ? 2 : 1.5));
@@ -187,7 +211,7 @@ export class Orders {
     } else if (this.current) {
       const o = this.current, here = inside(o.dest);
       if (here) this.met = true;
-      else if (!this.met) this.left -= dt;
+      else if (!this.met && !this.calm) this.left -= dt;
       const mood = this.met ? this.greet(dt, o, here) : null;
       if (mood) {
         const ratio = this.late ? 0 : clamp(this.left / o.time), combo = ++this.combo;
@@ -307,12 +331,14 @@ export function rightLane(from: [number, number], pts: [number, number][]): [num
 export class Beacon {
   readonly group = new THREE.Group();
   private c = new THREE.Color();
+  /** Яркость стенки: изнутри она гаснет, чтобы не слепить. */
+  private k = { value: 1 };
   private box: THREE.Mesh;
   constructor() {
-    const u = { uCol: { value: this.c } };
+    const u = { uCol: { value: this.c }, uK: this.k };
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(REACH - 0.6, REACH - 0.6, 5.5, 48, 1, true).translate(0, 2.75, 0), glowMaterial(/* glsl */ `
       float h = vUv.y; float s = smoothstep(.5,.0,abs(fract(vUv.x*24.0 + h*2.0 - uTime*.5)-.5)-.22);
-      c = uCol*(safePow(1.0-h,2.6)*(.22 + .55*s) + smoothstep(.03,.0,h)*2.0);`, u, { side: THREE.DoubleSide }));
+      c = uCol*(safePow(1.0-h,2.6)*(.22 + .55*s) + smoothstep(.03,.0,h)*2.0)*uK;`, u, { side: THREE.DoubleSide }));
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 130, 20, 1, true).translate(0, 65, 0), glowMaterial(/* glsl */ `
       vec3 V = normalize(cameraPosition-vW); float e = safePow(abs(dot(normalize(vN),V)),2.0);
       c = uCol*e*(.55*safePow(1.0-vUv.y,1.3))*(.75+.25*sin(vW.y*.9-uTime*7.0)) * smoothstep(3.0,14.0,distance(vW.xz,cameraPosition.xz));`, u, { side: THREE.DoubleSide }));
@@ -325,7 +351,8 @@ export class Beacon {
     this.group.position.set(x, y, z);
     this.c.copy(col(hex, 1.5));
   }
-  update(t: number) {
+  update(t: number, p?: THREE.Vector3) {
+    if (p) this.k.value = 0.16 + 0.84 * smooth(REACH * 0.75, REACH * 1.7, Math.hypot(p.x - this.group.position.x, p.z - this.group.position.z));
     this.box.rotation.y = t * 1.8;
     this.box.position.y = 3.4 + Math.sin(t * 2.4) * 0.25;
   }

@@ -1,3 +1,4 @@
+import { inClaude, use } from '../core/host';
 import { clamp, damp, wrapAngle } from '../core/util';
 import type { Mood } from '../player/cat';
 import type { Pipeline } from '../render/pipeline';
@@ -9,7 +10,6 @@ const MOODS: [Mood, string][] = [['smirk', 'Smirk'], ['angry', 'Fierce'], ['happ
 
 /** Сохранение файлов, когда игра открыта как артефакт Claude: обычное скачивание там запрещено. */
 interface Saver { save(f: { filename: string; data: Blob }): Promise<unknown> }
-const host = (window as { claude?: { use(n: string): Promise<unknown> } }).claude;
 
 /** Фоторежим: мир замер, камера свободна. */
 export class Photo {
@@ -38,7 +38,7 @@ export class Photo {
     $('photo-save').onclick = () => ($('photo-save').blur(), void this.save());
     $('photo-close').onclick = () => this.onClose();
     $('shot-close').onclick = () => this.unshow();
-    host?.use('downloads').then((d) => (this.saver = d as Saver | null)).catch(() => {});
+    void use<Saver>('downloads').then((d) => (this.saver = d));
     const stage = $('stage');
     let drag: { x: number; y: number; pan: boolean } | null = null, gap = 0;
     const fingers = new Map<number, { x: number; y: number }>(), span = () => {
@@ -166,7 +166,7 @@ export class Photo {
       // Отказ игрока уважаем, при любой другой ошибке показываем снимок на экране.
       return void this.saver.save({ filename, data: b }).catch((e: { code?: string }) => e?.code !== 'declined' && this.show(b));
     }
-    if (host) return this.show(b);
+    if (inClaude()) return this.show(b);
     const a = document.createElement('a'), url = URL.createObjectURL(b);
     a.href = url;
     a.download = filename;

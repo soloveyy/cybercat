@@ -15,6 +15,11 @@ export const shared = {
 const ATMOSPHERE = /* glsl */ `
 // Интерполяция на краях даёт чуть отрицательные значения, а pow от них — NaN.
 #define safePow(a, b) pow(max(a, 1e-5), b)
+/** Доля районов в точке: x — Нова-Хута, y — Казимеж, z — Подгуже. Пара к zoneOf из district.ts. */
+vec3 zoneAt(vec2 p){
+  float s = smoothstep(68.0, 100.0, p.y), e = smoothstep(152.0, 184.0, p.x)*(1.0 - s), k = smoothstep(-16.0, 16.0, p.x);
+  return vec3(e, s*k, s*(1.0 - k));
+}
 vec3 atmoSky(vec3 d){
   float h = max(d.y, 0.0);
   float a = atan(d.x, d.z);
@@ -27,6 +32,11 @@ vec3 atmoSky(vec3 d){
   zen = mix(zen, vec3(.016,.010,.050), uAtm.x);
   hor = mix(hor, mix(vec3(.060,.095,.185), vec3(.42,.215,.245), q*q*q), uAtm.z);
   zen = mix(zen, vec3(.018,.036,.095), uAtm.z);
+  // Дымка своего цвета в каждом районе: ржавая, янтарная, речная.
+  vec3 zc = zoneAt(cameraPosition.xz)*(1.0 - .6*max(uAtm.x, uAtm.z));
+  hor = mix(hor, vec3(.138,.058,.014), zc.x*.82);
+  hor = mix(hor, vec3(.108,.034,.024), zc.y*.68);
+  hor = mix(hor, vec3(.005,.054,.064), zc.z*.62);
   // Туман подсвечен неоном города.
   hor *= 1.0 + 1.5*clamp((uFogK - 1.0)*.5, 0.0, 1.0);
   vec3 c = mix(zen, hor, exp(-h*mix(4.2, 2.9, max(uAtm.x, uAtm.z))));
@@ -52,7 +62,11 @@ vec3 neonField(vec2 p){
   float a = sin(p.x*.023+1.3) + sin(p.y*.019-.7) + sin((p.x+p.y)*.014);
   float b = sin(p.x*.017-2.0) + sin(p.y*.026+.4) + sin((p.x-p.y)*.011+1.0);
   vec3 c = mix(vec3(.95,.05,.62), vec3(.02,.62,.95), smoothstep(-.8,.8,a));
-  return mix(c, vec3(1.0,.36,.06), smoothstep(.5,1.7,b)*.85);
+  c = mix(c, vec3(1.0,.36,.06), smoothstep(.5,1.7,b)*.85);
+  vec3 z = zoneAt(p); float m = smoothstep(-.8,.8,a);
+  c = mix(c, mix(vec3(1.0,.45,.05), vec3(.50,.80,.10), smoothstep(.6,1.4,a)*.5), z.x*.85);
+  c = mix(c, mix(vec3(1.0,.36,.07), vec3(1.0,.09,.30), m), z.y*.85);
+  return mix(c, mix(vec3(.02,.86,.74), vec3(.08,.36,1.0), m), z.z*.85);
 }
 `;
 

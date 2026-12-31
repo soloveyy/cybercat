@@ -159,6 +159,8 @@ export class Doorstep {
   private k = 0;
   private purrT = 0;
   private told = false;
+  /** Урок: клиент злится всегда, но ждёт сколько нужно. */
+  lesson = false;
   private yaw = 0;
   private y = 0;
   private spot = { x: 0, z: 0 };
@@ -206,13 +208,13 @@ export class Doorstep {
   private greet(dt: number, o: Offer, here: boolean): Mood | null {
     const { orders, sound, hud, car, input, fx, fallen } = this.g;
     if (this.phase !== 'mad') {
-      if (o.story !== undefined || (!orders.late && orders.intact >= 0.6)) return this.end('glad'), 'ok';
+      if (!this.lesson && (o.story !== undefined || (!orders.late && orders.intact >= 0.6))) return this.end('glad'), 'ok';
       this.phase = 'mad';
       this.t = this.k = 0;
       sound.play('grump');
-      hud.pop(orders.late ? 'The client is furious' : 'The package is a mess', 'mid', 'red');
+      hud.pop(orders.late || this.lesson ? 'The client is furious' : 'The package is a mess', 'mid', 'red');
       hud.face('worried', 2);
-      if (!this.told) hud.hint('Stop and hold Q: a good purr calms anyone. Leave and you get half pay'), (this.told = true);
+      if (!this.told && !this.lesson) hud.hint('Stop and hold Q: a good purr calms anyone. Leave and you get half pay'), (this.told = true);
     }
     const slow = car.speed < 4, purr = here && slow && input.purr && !fallen;
     hud.prompt('calm', here ? (slow ? 'Hold to purr to the client' : 'Stop to calm the client') : '', slow ? 'Q' : '');
@@ -229,7 +231,7 @@ export class Doorstep {
       return this.end('glad'), 'calm';
     }
     const away = Math.hypot(car.pos.x - o.dest.x, car.pos.z - o.dest.z) > 15;
-    if (away || (this.t > PATIENCE && !purr)) return this.end('sulk'), 'angry';
+    if (!this.lesson && (away || (this.t > PATIENCE && !purr))) return this.end('sulk'), 'angry';
     return null;
   }
   private end(p: Phase) {

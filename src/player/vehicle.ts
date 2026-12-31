@@ -63,8 +63,8 @@ export class Vehicle {
     const lat = this.steer * clamp(this.speed / 18, 0, 1) * (this.drifting ? 0.72 : 0.56);
     this.lean = damp(this.lean, this.grounded ? lat : lat * 0.4, 9, dt);
     const push = c.throttle ? (this.boosting ? -0.17 : -0.025) : this.braking ? 0.05 : 0;
-    const ramp = this.grounded ? (this.map.rampAt(this.pos.x, this.pos.z)?.ramp ?? null) : null;
-    const slope = ramp ? -Math.atan2(ramp.h, ramp.len) * Math.cos(this.heading - ramp.yaw) : 0;
+    const g = this.grounded ? this.map.grade(this.pos.x, this.pos.z) : null;
+    const slope = g ? -Math.atan(g[0] * Math.sin(this.heading) + g[1] * Math.cos(this.heading)) : 0;
     this.pitch = damp(this.pitch, this.grounded ? push + slope : clamp(-this.vel.y * 0.028, -0.35, 0.3), this.grounded ? 9 : 4, dt);
     this.wobble = damp(this.wobble, 0, 3.2, dt);
   }
@@ -151,16 +151,18 @@ export class Vehicle {
   }
 
   private vertical(dt: number) {
-    const h = this.map.heightAt(this.pos.x, this.pos.z, this.pos.y), r = this.map.rampAt(this.pos.x, this.pos.z)?.ramp;
+    const h = this.map.heightAt(this.pos.x, this.pos.z, this.pos.y), g = this.map.grade(this.pos.x, this.pos.z);
+    // Скорость подъёма вдоль склона.
+    const rise = g ? (g[0] * this.vel.x + g[1] * this.vel.z) * 1.12 : 0;
     if (this.grounded) {
-      if (this.pos.y - h > 0.35) {
+      // Склон уходит вниз быстрее, чем падает скутер: отрываемся с гребня.
+      if (this.pos.y - h > 0.35 || (g && rise < this.vel.y - 19 * dt - 0.02)) {
         this.grounded = false;
         this.air = 0;
         this.ev.jump();
       } else {
-        const slope = r ? (r.h / r.len) * (this.vel.x * Math.sin(r.yaw) + this.vel.z * Math.cos(r.yaw)) : 0;
-        this.vel.y = Math.max(0, slope * 1.12);
-        this.pos.y = r ? h : damp(this.pos.y, h, 30, dt);
+        this.vel.y = rise;
+        this.pos.y = g ? h : damp(this.pos.y, h, 30, dt);
       }
     }
     if (!this.grounded) {
@@ -168,7 +170,7 @@ export class Vehicle {
       this.pos.y += this.vel.y * dt;
       if (this.pos.y <= h) {
         this.pos.y = h;
-        this.vel.y = 0;
+        this.vel.y = Math.min(0, rise);
         this.grounded = true;
         this.ev.land(this.air);
       }

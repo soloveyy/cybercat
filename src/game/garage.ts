@@ -19,6 +19,8 @@ const PARTS = [
 
 /** Гараж: узлы PCAT и краски за заработанное. */
 export class Garage {
+  /** Заезд дня: у всех одинаковый скутер без улучшений. */
+  stock = false;
   /** Базовое сцепление от шин: погода умножает его на своё. */
   grip = 1;
   /** Прирученные коты для полки в гараже. */
@@ -30,7 +32,7 @@ export class Garage {
     return save.levels[id] ?? 0;
   }
   apply() {
-    const t = this.car.tune, l = (id: string) => this.lvl(id);
+    const t = this.car.tune, l = (id: string) => (this.stock ? 0 : this.lvl(id));
     t.accel = 1 + l('motor') * 0.08;
     t.top = 1 + l('motor') * 0.025;
     this.grip = 1 + l('tires') * 0.08;

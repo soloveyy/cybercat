@@ -21,11 +21,12 @@ export class Props {
     const put = (k: Kind, x: number, z: number, y = 0, yaw = this.r() * 6.28) => at[k].push([x, map.slabHeight(x, z) + y, z, yaw]);
     const r = this.r;
     // Переулки: ящики, бочки и коробки вдоль стен.
-    for (const [key, dir] of map.alleys) {
+    for (const [key, way] of map.alleys) {
       const [i, j] = key.split(',').map(Number), cx = (i + 0.5) * PITCH, cz = (j + 0.5) * PITCH;
       for (let n = 0; n < 5; n++) {
-        const t = (r() - 0.5) * 48, s = (r() < 0.5 ? -1 : 1) * (2.6 + r() * 0.5), k = (['crate', 'barrel', 'carton', 'carton'] as const)[Math.floor(r() * 4)];
+        const dir = way === '+' ? (n % 2 ? 'x' : 'z') : way, t = way === '+' ? (r() < 0.5 ? -1 : 1) * (6 + r() * 18) : (r() - 0.5) * 48, s = (r() < 0.5 ? -1 : 1) * (2.6 + r() * 0.5), k = (['crate', 'barrel', 'carton', 'carton'] as const)[Math.floor(r() * 4)];
         const [x, z] = dir === 'x' ? [cx + t, cz + s] : [cx + s, cz + t];
+        if (map.rampAt(x, z)) continue;
         put(k, x, z);
         if (k === 'carton' && r() < 0.7) put('carton', x, z, 0.56);
       }
@@ -47,7 +48,7 @@ export class Props {
     }
     // Пирамиды коробок там, где приземляются с трамплинов.
     for (const q of map.ramps) {
-      if (q.y0 || q.h > 5) continue;
+      if (q.y0 || q.hump || q.h > 5) continue;
       const s = Math.sin(q.yaw), c = Math.cos(q.yaw), d = q.len + 15;
       for (let row = 0; row < 4; row++)
         for (let k = 0; k < 4 - row; k++) {

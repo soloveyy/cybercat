@@ -9,12 +9,13 @@ import type { Game } from './ctx';
 import { Beacon, rightLane, type Stop } from './orders';
 import { Rider } from './rider';
 import { persist, save } from './save';
+import { type ZoneId, zoneOf } from '../world/district';
 
-interface Gang { id: string; name: string; look: string; fur: Fur; color: string; prize: number; skill: number; taunt: string }
+interface Gang { id: string; home: ZoneId; name: string; look: string; fur: Fur; color: string; prize: number; skill: number; taunt: string }
 const GANGS: Gang[] = [
-  { id: 'magpies', name: 'Kazimierz Magpies', look: 'mirror', fur: { base: '#3a3d46', edge: '#1c1e25', stripe: '#d9dde6', cheek: '#767d8c' }, color: '#dfe6f2', prize: 240, skill: 0, taunt: 'Shiny scooter. We’ll take it.' },
-  { id: 'rats', name: 'Huta Rats', look: 'toxic', fur: { base: '#8f8d84', edge: '#6b695f', stripe: '#3f4038', cheek: '#7fae3a' }, color: '#8dff1f', prize: 320, skill: 1.2, taunt: 'Nobody outruns Huta.' },
-  { id: 'dragons', name: 'Podgórze Dragons', look: 'vistula', fur: { base: '#4a78c9', edge: '#2d4f97', stripe: '#132a5e', cheek: '#39d0e8' }, color: '#00b4ff', prize: 420, skill: 2.4, taunt: 'We breathe fire, kitten.' },
+  { id: 'magpies', home: 'kazimierz', name: 'Kazimierz Magpies', look: 'mirror', fur: { base: '#3a3d46', edge: '#1c1e25', stripe: '#d9dde6', cheek: '#767d8c' }, color: '#dfe6f2', prize: 240, skill: 0, taunt: 'Shiny scooter. We’ll take it.' },
+  { id: 'rats', home: 'huta', name: 'Huta Rats', look: 'toxic', fur: { base: '#8f8d84', edge: '#6b695f', stripe: '#3f4038', cheek: '#7fae3a' }, color: '#8dff1f', prize: 320, skill: 1.2, taunt: 'Nobody outruns Huta.' },
+  { id: 'dragons', home: 'podgorze', name: 'Podgórze Dragons', look: 'vistula', fur: { base: '#4a78c9', edge: '#2d4f97', stripe: '#132a5e', cheek: '#39d0e8' }, color: '#00b4ff', prize: 420, skill: 2.4, taunt: 'We breathe fire, kitten.' },
 ];
 interface Racer extends Obstacle {
   r: Rider; on: boolean; v: number; steer: number; cp: number; lane: number; dodge: number; prog: number; place: number; done: number;
@@ -84,6 +85,7 @@ export class Rivals {
 
   reset() {
     this.stop();
+    if (this.daily) this.r = rng(this.daily);
     this.raidIn = (45 + this.r() * 20) * this.pace;
     this.newSpot();
   }
@@ -94,6 +96,7 @@ export class Rivals {
     for (const a of this.arches) a.visible = false;
     this.g.orders.guide = null;
     this.raid = 0;
+    this.beacon.group.visible = false;
   }
   private hide(c: Racer) {
     c.on = c.r.group.visible = false;
@@ -101,11 +104,14 @@ export class Rivals {
     c.body = null;
     c.down = 0;
   }
+  /** Заезд дня: только налёты, одинаково случайные для всех. 0 — обычная смена. */
+  daily = 0;
   private newSpot() {
+    if (this.daily) return void (this.spot = null);
     // Банды по очереди, от слабой к сильной; место — в паре кварталов от игрока.
     const wins = GANGS.filter((q) => save.races[q.id]).length;
     this.gang = GANGS[wins < 3 && this.r() < 0.7 ? wins : Math.floor(this.r() * 3)];
-    this.spot = this.g.orders.somewhere(this.g.car.pos, 120, 330);
+    this.spot = this.g.orders.somewhere(this.g.car.pos, 120, 330, this.gang.home);
     this.beacon.place(this.spot.x, this.spot.z, this.g.city.map.heightAt(this.spot.x, this.spot.z), this.gang.color);
   }
 
@@ -170,7 +176,7 @@ export class Rivals {
     const { car, hud, sound, input, orders } = this.g;
     if (this.state === 'off') {
       this.beacon.group.visible = !orders.current && !!this.spot;
-      this.beacon.update(this.g.time);
+      this.beacon.update(this.g.time, this.g.car.pos);
       const s = this.spot;
       const here = !!s && !orders.current && Math.hypot(s.x - car.pos.x, s.z - car.pos.z) < 11 && !this.raid;
       hud.prompt('race', here ? `Race the ${this.gang.name} for ${this.gang.prize} zł` : '');
@@ -362,7 +368,8 @@ export class Rivals {
     if (!this.raid) {
       if (orders.current && orders.done > 1) this.raidIn -= dt;
       if (this.raidIn > 0 || !orders.current || fallen || car.speed < 12) return;
-      const gang = GANGS[Math.floor(this.r() * 3)];
+      // На своей улице нападают хозяева района, в центре — кто угодно.
+      const any = GANGS[Math.floor(this.r() * 3)], at = zoneOf(car.pos.x, car.pos.z), gang = GANGS.find((q) => q.home === at) ?? any;
       let n = 0;
       for (const c of this.list.slice(0, orders.done > 5 ? 3 : 2)) {
         const back = 26 + n * 5, o = n % 2 ? -2.4 : 2.4, x = car.pos.x - Math.sin(car.heading) * back - Math.cos(car.heading) * o, z = car.pos.z - Math.cos(car.heading) * back + Math.sin(car.heading) * o;

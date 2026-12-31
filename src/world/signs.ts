@@ -13,6 +13,10 @@ const WIDE: [string, string][] = [
 ];
 const TALL = ['未来は猫', 'ラーメン', 'KRAKÓW', 'HOTEL', '配達中', 'KAWA', 'PIWO', '猫の街', 'NEON', 'SMOK', '夜市', 'KINO', '電脳', 'TAXI', '薬局', 'KLUB'];
 
+/** Цвета вывесок по номерам: у районов свои палитры. */
+const WIDE_C = [HEX.magenta, HEX.cyan, HEX.ember, '#8dff1f', '#FF2D55', HEX.amber, HEX.amber, '#19FFB2', HEX.cyan, HEX.ember, '#ffb21f', '#FF2D55', '#ff4fa0', '#3a9bff', '#ff7a1e', '#19FFB2'];
+const GATES: [string, string][] = [['NOWA HUTA', HEX.amber], ['KAZIMIERZ', '#ff5a4a'], ['PODGÓRZE', '#19ffd0'], ['STARE MIASTO', HEX.magenta]];
+
 function neonText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, maxW: number, hollow = false) {
   g.font = `800 ${size}px ${FONT}`;
   const w = g.measureText(text).width;
@@ -72,7 +76,7 @@ function wideAtlas() {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   WIDE.forEach(([a, b], i) => {
-    const x = (i % 2) * 1024, y = (i >> 1) * 256, color = NEON[i % NEON.length], second = NEON[(i + 3) % NEON.length];
+    const x = (i % 2) * 1024, y = (i >> 1) * 256, color = WIDE_C[i], second = WIDE_C[(i + 3) % 16];
     g.save();
     g.beginPath();
     g.rect(x, y, 1024, 256);
@@ -123,6 +127,35 @@ function tallAtlas() {
   return canvasTexture(c);
 }
 
+/** Табло на въездах в районы. */
+function gateAtlas() {
+  const [c, g] = canvas(1024, 512);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  GATES.forEach(([name, color], i) => {
+    const y = i * 128;
+    g.fillStyle = '#07070c';
+    g.fillRect(0, y, 1024, 128);
+    g.globalAlpha = 0.14;
+    g.fillStyle = color;
+    g.fillRect(0, y, 1024, 128);
+    g.globalAlpha = 1;
+    neonText(g, name, 512, y + 68, 96, color, 700);
+    g.fillStyle = color;
+    for (const s of [-1, 1])
+      for (let k = 0; k < 3; k++) {
+        const x = 512 + s * (396 + k * 34);
+        g.beginPath();
+        g.moveTo(x - 16, y + 32);
+        g.lineTo(x, y + 32);
+        g.lineTo(x + 16, y + 96);
+        g.lineTo(x, y + 96);
+        g.fill();
+      }
+  });
+  return canvasTexture(c);
+}
+
 export interface Cutouts { wink: HTMLCanvasElement; ride: HTMLCanvasElement; happy: HTMLCanvasElement; pack: HTMLCanvasElement }
 
 function boardAtlas(img: Cutouts) {
@@ -163,13 +196,13 @@ function boardAtlas(img: Cutouts) {
   return canvasTexture(c);
 }
 
-type Kind = 'wide' | 'tall' | 'board';
+type Kind = 'wide' | 'tall' | 'board' | 'gate';
 interface Item { m: THREE.Matrix4; cell: number; gain: number; seed: number }
 
 /** Все вывески города: по одному вызову отрисовки на тип. */
 export class Signs {
   readonly group = new THREE.Group();
-  private items: Record<Kind, Item[]> = { wide: [], tall: [], board: [] };
+  private items: Record<Kind, Item[]> = { wide: [], tall: [], board: [], gate: [] };
   private r = rng(4242);
 
   add(kind: Kind, x: number, y: number, z: number, w: number, h: number, yaw: number, cell?: number, depth = 0.22) {
@@ -178,13 +211,13 @@ export class Signs {
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
       new THREE.Vector3(w, h, depth),
     );
-    const n = kind === 'board' ? 4 : 16;
+    const n = kind === 'board' || kind === 'gate' ? 4 : 16;
     this.items[kind].push({ m, cell: cell ?? Math.floor(this.r() * n), gain: kind === 'board' ? 1.15 : 2.1 + this.r() * 0.9, seed: this.r() });
   }
 
   build(img: Cutouts) {
     const spec: Record<Kind, [THREE.Texture, number, number]> = {
-      wide: [wideAtlas(), 2, 8], tall: [tallAtlas(), 8, 2], board: [boardAtlas(img), 2, 2],
+      wide: [wideAtlas(), 2, 8], tall: [tallAtlas(), 8, 2], board: [boardAtlas(img), 2, 2], gate: [gateAtlas(), 1, 4],
     };
     for (const kind of Object.keys(spec) as Kind[]) {
       const list = this.items[kind], [tex, cols, rows] = spec[kind];

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GRID, HEX, LIMIT, PITCH, PLAZA } from '../config';
 import { clamp, cutout, loadImage } from '../core/util';
+import { DISTRICTS, zoneOf } from '../world/district';
 import type { CityMap } from '../world/map';
 import { CARGO } from './cargo';
 import { GOLD, LATE, type Orders } from './orders';
@@ -134,7 +135,10 @@ export class Hud {
     this.set('race-gate', `Gate ${Math.min(r.gate + 1, r.gates)} of ${r.gates}`);
     this.set('race-time', `${r.time.toFixed(1)} s`);
   }
+  /** Идёт урок: обычные советы молчат. */
+  quiet = false;
   hint(t: string) {
+    if (this.quiet) t = '';
     if (document.body.classList.contains('touch')) for (const [a, b] of FINGER) t = t.replace(a, b);
     this.set('hint', t);
     // Успели прочитать — и убираем: совет не должен закрывать дорогу.
@@ -167,7 +171,7 @@ export class Hud {
     this.set('bill-item', c ? `Inside: ${c.item}${o.intact < 0.995 ? `. ${Math.round(o.intact * 100)}% intact` : ''}` : `Pick up: ${near.item}${CARGO[near.cargo].label ? `. ${CARGO[near.cargo].label}` : ''}`);
     const k = c ? clamp(o.left / (o.late ? LATE : c.time)) : 1;
     $('bill-bar').style.transform = `scaleX(${k.toFixed(3)})`;
-    this.set('bill-time', c ? `${Math.max(0, o.left).toFixed(1)} s` : `${Math.round(near.dist)} m trip`);
+    this.set('bill-time', c ? (o.calm ? 'No rush' : `${Math.max(0, o.left).toFixed(1)} s`) : `${Math.round(near.dist)} m trip`);
     this.set('bill-pay', o.late ? `${near.pay} zł, no tips` : `${near.pay} zł + tips`);
 
     this.drawMug(t);
@@ -216,15 +220,22 @@ export class Hud {
       g.strokeStyle = '#2f6b7a';
       g.lineWidth = 5;
       g.beginPath();
-      if (d === 'x') g.moveTo(x - 32, z), g.lineTo(x + 32, z);
-      else g.moveTo(x, z - 32), g.lineTo(x, z + 32);
+      if (d !== 'z') g.moveTo(x - 32, z), g.lineTo(x + 32, z);
+      if (d !== 'x') g.moveTo(x, z - 32), g.lineTo(x, z + 32);
       g.stroke();
     }
     for (const b of this.map.boxes) {
       if (Math.max(Math.abs(b.x0), Math.abs(b.z0)) > LIMIT + 14 || b.h < 1) continue;
-      g.fillStyle = b.deck ? '#5a3a1c' : '#171c28';
+      g.fillStyle = b.deck ? '#5a3a1c' : DISTRICTS[zoneOf((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)].map;
       g.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
     }
+    for (const m of this.map.mounds)
+      for (const k of [1, 0.66, 0.33]) {
+        g.fillStyle = k > 0.9 ? '#0d4a44' : k > 0.5 ? '#147066' : '#1f9d8c';
+        g.beginPath();
+        g.arc(m.x, m.z, m.r * k, 0, 7);
+        g.fill();
+      }
     g.strokeStyle = '#ff8a2a';
     for (const r of this.map.ramps) {
       g.lineWidth = r.w * 0.7;
@@ -278,6 +289,15 @@ export class Hud {
       g.lineTo(x - 15, y);
       g.fill();
     }
+    // Название района: всегда на карте, дорогу не закрывает.
+    const zone = DISTRICTS[zoneOf(s.pos.x, s.pos.z)];
+    g.fillStyle = 'rgba(10, 13, 20, 0.86)';
+    g.fillRect(0, S - 66, S, 66);
+    g.fillStyle = zone.color;
+    g.font = '800 46px "Tektur Variable", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(zone.name, S / 2, S - 32, S - 60);
     // Игрок — оранжевая кошачья голова.
     g.translate(S / 2, S * 0.62);
     g.fillStyle = HEX.ember;
@@ -316,7 +336,7 @@ export class Hud {
         continue;
       }
       // Не заезжаем на приборы: на низком экране телефона они стоят теснее.
-      const px = clamp((x * 0.5 + 0.5) * innerWidth, slim ? 78 : tiny ? 150 : low ? 210 : 270, innerWidth - (slim ? 78 : tiny ? 250 : low ? 330 : 310)), y0 = tiny ? innerHeight * 0.36 : slim ? Math.max(326, innerHeight * 0.4) : low ? 124 : 150, top = clamp((0.5 - y * 0.5) * innerHeight, y0, Math.max(y0, innerHeight - (slim ? 340 : tiny ? 130 : low ? 170 : 270)));
+      const px = clamp((x * 0.5 + 0.5) * innerWidth, slim ? 78 : tiny ? 150 : low ? 210 : 270, innerWidth - (slim ? 78 : tiny ? 250 : low ? 330 : 310)), y0 = tiny ? innerHeight * 0.43 : slim ? Math.max(326, innerHeight * 0.4) : low ? 124 : 150, top = clamp((0.5 - y * 0.5) * innerHeight, y0, Math.max(y0, innerHeight - (slim ? 340 : tiny ? 130 : low ? 170 : 270)));
       const txt = `${q.n}|${Math.round(Math.hypot(q.s.x - s.pos.x, q.s.z - s.pos.z))} m`, half = txt.length * (low ? 3.9 : 4.6) + 8;
       let py = top;
       for (let n = 0; n < 3; n++) for (const [ax, ay, ah] of put) if (Math.abs(ax - px) < half + ah && Math.abs(ay - py) < high) py = ay + high;

@@ -14,7 +14,7 @@ export class ChaseCamera {
   /** Занята ли точка стеной или машиной. */
   private solid: (x: number, y: number, z: number) => boolean;
   private look = new THREE.Vector3();
-  constructor(readonly cam: THREE.PerspectiveCamera, map: CityMap, inCar: (x: number, y: number, z: number) => boolean) {
+  constructor(readonly cam: THREE.PerspectiveCamera, private map: CityMap, inCar: (x: number, y: number, z: number) => boolean) {
     this.solid = (x, y, z) => map.blocked(x, z, y, 0.3) || inCar(x, y, z);
   }
 
@@ -77,7 +77,9 @@ export class ChaseCamera {
     this.shake = damp(this.shake, 0, 5, dt);
     const sh = this.shake * 0.35 + k * k * 0.008 + b * 0.02;
     const n = (f: number, o: number) => Math.sin(t * f + o) * Math.sin(t * f * 0.63 + o * 2);
-    this.cam.position.set(px - s * L + n(41, 1) * sh, y + n(47, 4) * sh, pz - c * L + n(38, 7) * sh);
+    const cx = px - s * L + n(41, 1) * sh, cz = pz - c * L + n(38, 7) * sh;
+    // На склоне камера не уходит под землю.
+    this.cam.position.set(cx, Math.max(y + n(47, 4) * sh, this.map.heightAt(cx, cz, y) + 0.7), cz);
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(px + s * 4.2, this.y + 1.18, pz + c * 4.2);
     this.cam.rotateZ(-v.lean * 0.13 + n(33, 2) * sh * 0.12);

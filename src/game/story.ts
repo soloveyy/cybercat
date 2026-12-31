@@ -74,6 +74,8 @@ export class Story {
   /** Идёт разговор: мир стоит. */
   open = false;
   calm = 0;
+  /** Заезд дня: сюжетных заказов нет, условия не зависят от прошлых решений. */
+  off = false;
   onOpen: (open: boolean) => void = () => {};
   onLevel: () => void = () => {};
   private ch: Chapter | null = null;
@@ -99,10 +101,10 @@ export class Story {
   }
   /** Доля выручки, которая остаётся коту: после сделки с KRAKORP меньше. */
   get share() {
-    return this.flags.end === 'corp' ? 0.7 : 1;
+    return this.flags.end === 'corp' && !this.off ? 0.7 : 1;
   }
   get peace() {
-    return this.calm > 0 || this.flags.end === 'corp';
+    return this.calm > 0 || (this.flags.end === 'corp' && !this.off);
   }
   reset() {
     this.calm = 0;
@@ -112,7 +114,7 @@ export class Story {
   /** Раз в пару доставок одно из предложений — сюжетное. */
   private offer(list: Offer[]) {
     const c = STORY[save.story.step];
-    if (!c || this.g.orders.done < 1 || this.wait-- > 0) return;
+    if (!c || this.off || this.g.orders.done < 1 || this.wait-- > 0) return;
     const o = list[1], roof = c.roof ? this.g.orders.roofNear(o.stop) : null;
     Object.assign(o, { story: save.story.step, client: c.name, item: c.item, cargo: c.cargo, pay: Math.round(o.pay * 1.4), time: Math.round(o.time * 1.25 + (roof ? 16 : 0)) });
     if (roof) o.dest = roof;

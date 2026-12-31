@@ -37,6 +37,7 @@
       <div id="pop"></div>
       <div id="tags"></div>
       <div id="hint"></div>
+      <section id="lesson" hidden><div id="lesson-pips"></div><p><span id="lesson-keys"></span><b id="lesson-text"></b></p></section>
     </div>
 
     <div id="touch" hidden>
@@ -60,7 +61,8 @@
         <p class="stamp">BEZPOSREDNIK · CE-86</p>
         <h1>CYBER<br />CAT</h1>
         <p class="lead">Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.</p>
-        <div class="row"><button id="start">Start shift</button><button id="race-ghost" class="ghost" hidden>Race your ghost</button><button id="to-garage" class="ghost">Garage</button><claude-share hidden><button class="ghost">Share</button></claude-share></div>
+        <div class="row"><button id="start">Start shift</button><button id="to-daily" class="ghost">Daily run</button><button id="to-garage" class="ghost">Garage</button></div>
+        <div class="links"><button id="race-ghost" hidden>Race your ghost</button><button id="learn">Riding lesson</button><claude-share hidden><button>Share</button></claude-share></div>
         <dl class="keys">
           <div><dt><kbd>WASD</kbd></dt><dd>ride</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>boost</dd></div>
@@ -77,6 +79,24 @@
         <p id="best"></p>
       </div>
     </main>
+
+    <div id="daily" class="screen" hidden>
+      <div class="sheet">
+        <div>
+          <p class="stamp" id="daily-left"></p>
+          <h2>Daily run</h2>
+          <p class="lead">Same orders, same weather, same stock PCAT for everyone. Ride as often as you like, your best run counts.</p>
+          <p id="daily-cond"></p>
+          <p id="daily-foe"></p>
+          <div class="row"><button id="daily-go">Ride</button><button id="daily-back" class="ghost">Back</button></div>
+        </div>
+        <div>
+          <label>Your name on the board<input id="daily-name" autocomplete="off" spellcheck="false" /></label>
+          <ol id="daily-board"></ol>
+          <p id="daily-note"></p>
+        </div>
+      </div>
+    </div>
 
     <div id="garage" class="screen" hidden>
       <div class="sheet wide">
@@ -99,7 +119,7 @@
         <p class="stamp" id="rank-cap">Shift over</p>
         <h2 id="rank"></h2>
         <dl id="stats"></dl>
-        <div class="row"><button id="again">Another shift</button><button id="highlights" class="ghost">Highlights</button><button id="over-garage" class="ghost">Garage</button></div>
+        <div class="row"><button id="again">Another shift</button><button id="highlights" class="ghost">Highlights</button><button id="over-daily" class="ghost">Daily run</button><button id="over-garage" class="ghost">Garage</button></div>
       </div>
     </div>
 

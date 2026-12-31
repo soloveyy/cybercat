@@ -29,6 +29,8 @@ export class Traffic {
   private phaseKey = '';
   private r = rng(31337);
   private t = 0;
+  /** Доля машин на улицах: урок просит дороги посвободнее. */
+  share = 1;
   onHonk: (c: Car) => void = () => {};
   /** Удар машины обо что-то: сила и место — для звука, искр и тряски камеры. */
   onCrash: (p: number, x: number, y: number, z: number) => void = () => {};
@@ -103,7 +105,17 @@ export class Traffic {
     if (!c.seg) Object.assign(c, { seg: this.line(4, 4, 2, 0), i: 4, j: 4, d: 2, lane: 0, s: 0 }), this.choose(c);
   }
   reset(px: number, pz: number) {
-    for (const c of this.cars) this.spawn(c, px, pz, 26, 270);
+    for (const c of this.cars) if (!this.parked(c)) this.spawn(c, px, pz, 26, 270);
+  }
+
+  /** Лишнюю машину убираем далеко за город. */
+  private parked(c: Car) {
+    if ((c.slot * 0.618) % 1 < this.share) return false;
+    if (c.x === 9999) return true;
+    this.release(c);
+    c.x = c.z = 9999;
+    c.vx = c.vz = 0;
+    return true;
   }
 
   /** Для повторов: место каждой машины как матрица 3×4. */
@@ -148,6 +160,14 @@ export class Traffic {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
     let n = 0;
     for (const c of this.cars) {
+      if (this.share < 1 && this.parked(c)) {
+        m.makeTranslation(9999, -50, 9999);
+        this.bodies[c.type].setMatrixAt(c.idx, m);
+        this.glows[c.type].setMatrixAt(c.idx, m);
+        this.pools.setMatrixAt(n++, m);
+        this.pools.setMatrixAt(n++, m);
+        continue;
+      }
       const far = c.seg ? Math.hypot(c.x - p.x, c.z - p.z) : 1e9;
       if (far > (c.dyn ? 190 : 300)) this.spawn(c, p.x, p.z, 170, 285);
       let yaw: number;

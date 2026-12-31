@@ -118,8 +118,10 @@ export class Strays {
     return save.cats.length;
   }
   /** Прибавка к чаевым и оплате. */
+  /** Заезд дня: прибавка за котов не считается. */
+  off = false;
   get bonus() {
-    return 1 + this.count * 0.02;
+    return this.off ? 1 : 1 + this.count * 0.02;
   }
   names() {
     return LIST.map((d) => ({ name: d.name, a: d.a, b: d.b, eye: d.eye, on: save.cats.includes(d.id) }));

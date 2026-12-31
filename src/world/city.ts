@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { HALF_ROAD, HEX, LIMIT, NEON, PITCH, PLAZA, RIVER_Z, col } from '../config';
+import { HALF_ROAD, HEX, LIMIT, PITCH, PLAZA, RIVER_Z, col } from '../config';
 import { canvas, canvasTexture, rng } from '../core/util';
 import { glowMaterial } from '../render/glsl';
 import type { Reflection } from '../render/reflection';
+import { type District, DISTRICTS, zoneOf } from './district';
 import { type Box, GLOW, PLAIN, buildBoxes } from './facade';
 import { Ground, type Slab } from './ground';
 import { Landmarks } from './landmarks';
 import { CityMap, type Ramp } from './map';
 import { type Cutouts, Signs } from './signs';
+import { Works } from './works';
 
 const IN = 27; // полуразмер застройки квартала
 /** Депо парами: axis — ось прыжка, dir — в сторону пары, side — откуда заезд. */
@@ -18,6 +20,11 @@ const DEPOTS: Record<string, { axis: 'x' | 'z'; dir: 1 | -1; side: 1 | -1 }> = {
 };
 const ROOF = 6.2;
 const YARDS = new Set(['-3,1', '2,-3', '1,2', '-2,-4', '3,0']);
+/** Круглый торговый павильон на площади Новы в Казимеже. */
+const MARKET = '1,2';
+/** Курган Крака в Подгуже. */
+const HILL = '-3,3';
+interface Build { h?: number; style?: number; roof?: 'flat' | 'gable' | 'none' }
 
 export class City {
   readonly group = new THREE.Group();
@@ -32,24 +39,49 @@ export class City {
   private lanterns: { p: THREE.Vector3; c: THREE.Color }[] = [];
   private cones: { p: THREE.Vector3; c: THREE.Color }[] = [];
   private r = rng(8686);
+  /** Район, который сейчас строим. */
+  private zone: District = DISTRICTS.old;
+  private works = new Works();
 
   constructor(refl: Reflection, art: Cutouts) {
     this.blocks();
+    this.start(1);
     this.outskirts();
+    this.start(2);
     this.lamps();
     this.bridges();
+    this.start(3);
     this.plazaProps();
+    this.gates();
+    this.start(4, DISTRICTS.kazimierz);
+    this.festoons();
+    this.start(5, DISTRICTS.huta);
+    this.pipelines();
+    this.footbridge();
     Landmarks.addBoxes(this);
     this.ground = new Ground(this.slabs, refl);
     this.signs.build(art);
-    this.group.add(this.ground.group, this.signs.group, buildBoxes(this.boxes), this.buildLanterns(), this.buildCones(), this.buildRamps(), this.buildDecks());
+    this.works.build(this.map.mounds, this.ground.material);
+    this.group.add(this.ground.group, this.signs.group, buildBoxes(this.boxes), this.buildLanterns(), this.buildCones(), this.buildRamps(), this.buildDecks(), this.works.group);
   }
 
   private pick<T>(a: readonly T[]) {
     return a[Math.floor(this.r() * a.length)];
   }
   private neon(k = 1) {
-    return col(this.pick(NEON), k);
+    return col(this.pick(this.zone.neon), k);
+  }
+  /** Случайная вывеска из набора района. */
+  private wide() {
+    return this.pick(this.zone.wide.length ? this.zone.wide : ALL);
+  }
+  private tall() {
+    return this.pick(this.zone.tall.length ? this.zone.tall : ALL);
+  }
+  /** У каждого этапа своё зерно: правка одного района не меняет остальные. */
+  private start(n: number, zone: District = DISTRICTS.old) {
+    this.r = rng(8686 + n * 7919);
+    this.zone = zone;
   }
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, style = PLAIN, accent = new THREE.Color(0, 0, 0), yaw = 0, tilt = 0, seed = this.r()) {
     this.boxes.push({ x, y, z, sx, sy, sz, style, seed, accent, yaw, tilt });
@@ -60,9 +92,15 @@ export class City {
       for (let j = -4; j < 4; j++) {
         if ((i === 0 || i === -1) && (j === 0 || j === -1)) continue;
         const cx = (i + 0.5) * PITCH, cz = (j + 0.5) * PITCH, s = PITCH / 2 - HALF_ROAD;
+        this.start(100 + (i + 4) * 8 + j + 4, DISTRICTS[zoneOf(cx, cz)]);
+        if (i + ',' + j === HILL) {
+          this.slabs.push({ x0: cx - s, x1: cx + s, z0: cz - s, z1: cz + s });
+          this.map.mounds.push({ x: cx, z: cz, r: 30, h: 9 });
+          continue;
+        }
         if (YARDS.has(i + ',' + j)) {
           this.slabs.push({ x0: cx - s, x1: cx + s, z0: cz - s, z1: cz + s });
-          this.yard(cx, cz);
+          this.yard(cx, cz, i + ',' + j === MARKET);
           continue;
         }
         if (DEPOTS[i + ',' + j]) {
@@ -70,7 +108,16 @@ export class City {
           this.depot(i, j, cx, cz);
           continue;
         }
-        const roll = this.r();
+        if (this.zone.id === 'huta') {
+          this.slabs.push({ x0: cx - s, x1: cx + s, z0: cz - s, z1: cz + s });
+          this.factory(cx, cz);
+          continue;
+        }
+        if (this.zone.id === 'kazimierz') {
+          this.tenements(i, j, cx, cz, s);
+          continue;
+        }
+        const hills = this.zone.id === 'podgorze', roll = this.r() * (hills ? 0.75 : 1);
         const tall = Math.max(0, 1 - Math.hypot(cx, cz) / 420);
         if (roll < 0.62) {
           const dir = roll < 0.31 ? 'x' : 'z';
@@ -89,6 +136,8 @@ export class City {
             }
           }
           this.alley(cx, cz, dir);
+          // Горб посреди переулка: с обеих сторон въезд, сверху прыжок.
+          if (hills) for (const k of [-1, 1]) this.ramp({ x: dir === 'x' ? cx + k * 8 : cx, z: dir === 'x' ? cz : cz + k * 8, yaw: dir === 'x' ? (-k * Math.PI) / 2 : k > 0 ? Math.PI : 0, len: 8, w: 4.2, h: 1.9, hump: true });
         } else {
           this.slabs.push({ x0: cx - s, x1: cx + s, z0: cz - s, z1: cz + s });
           const mx = (this.r() - 0.5) * 14, mz = (this.r() - 0.5) * 14;
@@ -102,10 +151,11 @@ export class City {
   }
 
   /** Дом: подиум, башня с отступом, крыша, вывески на уличных фасадах. */
-  building(x0: number, x1: number, z0: number, z1: number, tall: number, hFix = 0) {
+  building(x0: number, x1: number, z0: number, z1: number, tall: number, o: Build = {}) {
     const r = this.r, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const h = hFix || 16 + r() * 22 + (r() < 0.55 ? tall * 95 * (0.4 + r() * 0.8) : 0);
-    const style = this.pick([0, 0, 1, 1, 2, 3]), seed = r(), accent = this.neon(1);
+    const low = this.zone.id === 'podgorze' ? 0.42 : 1;
+    const h = o.h || 16 + r() * 22 * low + (r() < 0.55 ? tall * 95 * low * (0.4 + r() * 0.8) : 0);
+    const style = o.style ?? this.pick(this.zone.id === 'podgorze' ? [3, 3, 2, 1] : [0, 0, 1, 1, 2, 3]), seed = r(), accent = this.neon(1);
     this.map.addBox({ x0, x1, z0, z1, h });
     if (h > 42) {
       const p = 11 + r() * 8, i1 = 1.5 + r() * 2.5;
@@ -120,7 +170,8 @@ export class City {
     } else {
       this.box(cx, 0, cz, w, h, d, style, accent, 0, 0, seed);
       this.box(cx, h, cz, w + 0.5, 0.7, d + 0.5);
-      this.roof(cx, h + 0.7, cz, w * 0.8, d * 0.8);
+      if (o.roof === 'gable') this.gable(cx, h + 0.7, cz, w, d, accent);
+      else if (o.roof !== 'none') this.roof(cx, h + 0.7, cz, w * 0.8, d * 0.8);
     }
     const bi = Math.floor(cx / PITCH), bj = Math.floor(cz / PITCH), bx = (bi + 0.5) * PITCH, bz = (bj + 0.5) * PITCH;
     const outer = Math.abs(cx) > LIMIT || Math.abs(cz) > LIMIT;
@@ -160,12 +211,18 @@ export class City {
     flat(mid, 4.56, 1.08, span * 0.96, 0.07, 0.07, GLOW, accent.clone().multiplyScalar(3));
     if (r() < 0.75 && span > 9) {
       const w = Math.min(9.5, span * 0.62), a = mid + (r() - 0.5) * (span - w) * 0.8, [x, z] = at(a, 0.45);
-      this.signs.add('wide', x, 4.95 + w / 8, z, w, w / 4, yaw);
+      this.signs.add('wide', x, 4.95 + w / 8, z, w, w / 4, yaw, this.wide());
     }
+    // В Хуте по стенам идут трубы.
+    if (this.zone.id === 'huta' && h > 10.5)
+      for (const [y, q] of [[8.6, 0.34], [9.5, 0.22]]) {
+        const [ax, az] = at(a0 + 0.4, 0.75), [bx, bz] = at(a1 - 0.4, 0.75);
+        this.works.tube(ax, y, az, bx, y, bz, q);
+      }
     if (r() < 0.72 && h > 17) {
       const w = 1.5 + r() * 1.0, a = r() < 0.5 ? a0 + 1.2 : a1 - 1.2, y = 7.6 + w * 2 + r() * 3, [x, z] = at(a, w / 2 + 0.5);
       if (y + w * 2 < h) {
-        this.signs.add('tall', x, y, z, w, w * 4, yaw + Math.PI / 2, undefined, 0.3);
+        this.signs.add('tall', x, y, z, w, w * 4, yaw + Math.PI / 2, this.tall(), 0.3);
         for (const k of [-1.4, 1.4]) flat(a, y + k * w, 0.3, 0.1, 0.1, 0.7);
       }
     }
@@ -176,7 +233,7 @@ export class City {
       flat(mid, y + w / 2 + 0.05, 0.8, w + 0.6, 0.3, 0.7);
     }
     // Кондиционеры, трубы, балконы.
-    const n = Math.floor(span / 3.2);
+    const n = h > 10 ? Math.floor(span / 3.2) : 0;
     for (let k = 0; k < n; k++) {
       const a = a0 + 1.5 + r() * (span - 3), y = 6 + r() * Math.min(26, h - 9);
       if (r() < 0.55) flat(a, y, 0.35, 1.1, 0.8, 0.7);
@@ -195,7 +252,7 @@ export class City {
   private alley(cx: number, cz: number, dir: 'x' | 'z') {
     const r = this.r;
     for (let t = -24; t <= 24; t += 6) {
-      const c = r() < 0.75 ? new THREE.Color(3.2, 0.75, 0.12) : this.neon(2);
+      const c = r() < (this.zone.id === 'podgorze' ? 0.25 : 0.75) ? new THREE.Color(3.2, 0.75, 0.12) : this.neon(2);
       const n = 4, y = 5.2 + r() * 1.5;
       for (let k = 0; k < n; k++) {
         const a = -3.2 + (6.4 * (k + 0.5)) / n, dy = -0.55 * (1 - (a / 3.6) ** 2);
@@ -207,7 +264,7 @@ export class City {
         const s = r() < 0.5 ? -1 : 1, w = 1.4;
         const yaw = dir === 'x' ? Math.PI / 2 : 0;
         const [x, z] = dir === 'x' ? [cx + t + 3, cz + s * 3.2] : [cx + s * 3.2, cz + t + 3];
-        this.signs.add('tall', x, 8 + r() * 3, z, w, w * 4, yaw, undefined, 0.2);
+        this.signs.add('tall', x, 8 + r() * 3, z, w, w * 4, yaw, this.tall(), 0.2);
       }
     }
     // Арка на входе показывает, что здесь можно срезать.
@@ -220,7 +277,7 @@ export class City {
   }
 
   /** Ночной рынок: ларьки по периметру и трамплины посередине. */
-  private yard(cx: number, cz: number) {
+  private yard(cx: number, cz: number, market = false) {
     const r = this.r;
     for (let k = 0; k < 14; k++) {
       const side = k % 4, a = -22 + Math.floor(k / 4) * 13 + (r() - 0.5) * 2;
@@ -233,11 +290,12 @@ export class City {
       this.box(x, 3.02, z, sx + 1.7, 0.09, sz + 1.7, GLOW, c.clone().multiplyScalar(2.6));
       this.map.addBox({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, h: 3.3 });
       const nx = side === 2 ? 1 : side === 3 ? -1 : 0, nz = side === 0 ? 1 : side === 1 ? -1 : 0;
-      this.signs.add('wide', x + nx * (sx / 2 + 0.6), 4.1, z + nz * (sz / 2 + 0.6), 5, 1.25, Math.atan2(nx, nz));
-      this.signs.add('wide', x - nx * (sx / 2 + 0.6), 4.1, z - nz * (sz / 2 + 0.6), 5, 1.25, Math.atan2(-nx, -nz));
+      this.signs.add('wide', x + nx * (sx / 2 + 0.6), 4.1, z + nz * (sz / 2 + 0.6), 5, 1.25, Math.atan2(nx, nz), this.wide());
+      this.signs.add('wide', x - nx * (sx / 2 + 0.6), 4.1, z - nz * (sz / 2 + 0.6), 5, 1.25, Math.atan2(-nx, -nz), this.wide());
     }
     for (let t = -16; t <= 16; t += 8)
-      for (let k = -3; k <= 3; k++) this.lanterns.push({ p: new THREE.Vector3(cx + k * 6, 6.4 + Math.abs(k) * 0.35, cz + t), c: new THREE.Color(3.2, 0.8, 0.14) });
+      for (let k = -3; k <= 3; k++) if (!market || Math.abs(k) > 1 || Math.abs(t) > 8) this.lanterns.push({ p: new THREE.Vector3(cx + k * 6, 6.4 + Math.abs(k) * 0.35, cz + t), c: new THREE.Color(3.2, 0.8, 0.14) });
+    if (market) return this.rotunda(cx, cz);
     const along = r() < 0.5 ? 0 : Math.PI / 2;
     this.ramp({ x: cx - Math.sin(along) * 14, z: cz - Math.cos(along) * 14, yaw: along, len: 9, w: 6, h: 2.3 });
   }
@@ -302,13 +360,22 @@ export class City {
     for (const side of [0, 1, 2]) {
       let t = -E - 20;
       while (t < E + 10) {
-        const len = 20 + r() * 16, h = 45 + r() * 95, dep = 26 + r() * 14;
-        if (side === 0) this.building(F, F + dep, t, t + len, 0, h);
-        if (side === 1) this.building(-F - dep, -F, t, t + len, 0, h);
-        if (side === 2) this.building(t, t + len, -F - dep, -F, 0, h);
+        const len = 20 + r() * 16, dep = 26 + r() * 14, m = t + len / 2;
+        this.zone = DISTRICTS[side === 2 ? zoneOf(m, -LIMIT) : zoneOf(side ? -LIMIT : LIMIT + 1, m)];
+        // Высота задаёт силуэт стороны света: цеха на востоке, низкий Казимеж, стена башен на севере и западе.
+        const id = this.zone.id, o: Build = id === 'huta' ? { h: 13 + r() * 13, style: 1, roof: 'none' } : id === 'kazimierz' ? { h: 13 + r() * 10, style: 0, roof: 'gable' } : { h: id === 'podgorze' ? 26 + r() * 34 : 45 + r() * 95 };
+        if (side === 0) this.building(F, F + dep, t, t + len, 0, o);
+        if (side === 1) this.building(-F - dep, -F, t, t + len, 0, o);
+        if (side === 2) this.building(t, t + len, -F - dep, -F, 0, o);
+        if (id === 'huta') {
+          const [x, z] = side === 2 ? [m, -F - dep / 2] : [F + dep / 2, m];
+          this.sawtooth(x, o.h! + 0.7, z, side === 2 ? len - 2 : dep - 2, side === 2 ? dep - 2 : len - 2);
+          if (r() < 0.6) this.works.stack(side === 2 ? m : F + dep + 6, side === 2 ? -F - dep - 6 : m, 40 + r() * 34, r() < 0.45);
+        }
         t += len;
       }
     }
+    this.zone = DISTRICTS.old;
     // Набережная.
     this.map.addBox({ x0: -500, x1: 500, z0: RIVER_Z - 4, z1: RIVER_Z + 6, h: 50 });
     this.box(0, 0, RIVER_Z - 2.6, 760, 1.05, 0.35);
@@ -319,6 +386,8 @@ export class City {
       const a = r() * Math.PI * 2, d = 470 + r() * 480, x = Math.sin(a) * d, z = Math.cos(a) * d;
       const south = z > 300 && Math.abs(x) < 260;
       if (Math.max(Math.abs(x), Math.abs(z)) < 425 || (z > RIVER_Z - 20 && z < 640)) continue;
+      // За комбинатом горизонт открыт: видны градирни и факелы.
+      if (x > 0 && x < 640 && z > -330 && z < 90) continue;
       const w = 24 + r() * 44, h = (south ? 40 : 90) + r() * r() * 330;
       this.box(x, 0, z, w, h, 24 + r() * 44, this.pick([0, 1, 2, 3]), this.neon(1));
       if (r() < 0.4) this.box(x, h, z, 0.8, 26, 0.8), this.box(x, h + 26, z, 2, 2, 2, GLOW, new THREE.Color(6, 0.3, 0.1));
@@ -327,8 +396,8 @@ export class City {
 
   private lamps() {
     const post = (x: number, z: number, dx: number, dz: number, road: number) => {
-      const h = frac11(road * 7.13 + 3.7);
-      const c = h < 0.55 ? new THREE.Color(1, 0.5, 0.18) : h < 0.8 ? new THREE.Color(0.22, 0.72, 1) : new THREE.Color(1, 0.2, 0.62);
+      const h = frac11(road * 7.13 + 3.7), own = DISTRICTS[zoneOf(x, z)].lamp;
+      const c = own ? new THREE.Color(...own) : h < 0.55 ? new THREE.Color(1, 0.5, 0.18) : h < 0.8 ? new THREE.Color(0.22, 0.72, 1) : new THREE.Color(1, 0.2, 0.62);
       this.box(x, 0, z, 0.2, 7.6, 0.2);
       this.posts.push({ x, z });
       this.box(x + dx * 1.3, 7.55, z + dz * 1.3, dx ? 2.8 : 0.14, 0.14, dz ? 2.8 : 0.14);
@@ -342,8 +411,8 @@ export class City {
           if (Math.abs(L) < PLAZA && Math.abs(t) < PLAZA + 2) continue;
           // Перед въездом в переулок фонарь не ставим.
           const mid = Math.abs(t - (Math.floor(t / PITCH) + 0.5) * PITCH) < 5, b = Math.floor((L + s * 6) / PITCH), a = Math.floor(t / PITCH);
-          if (!(mid && this.map.alleys.get(b + ',' + a) === 'x')) post(L, t, -s, 0, k);
-          if (!(mid && this.map.alleys.get(a + ',' + b) === 'z')) post(t, L, 0, -s, k + 20);
+          if (!(mid && (this.map.alleys.get(b + ',' + a) ?? 'z') !== 'z')) post(L, t, -s, 0, k);
+          if (!(mid && (this.map.alleys.get(a + ',' + b) ?? 'x') !== 'x')) post(t, L, 0, -s, k + 20);
         }
   }
 
@@ -368,6 +437,178 @@ export class City {
         }
   }
 
+  // --- Нова-Хута ---
+  /** Завод: длинный цех с пилообразной крышей, корпус пониже и двор с трубами и баками. */
+  private factory(cx: number, cz: number) {
+    const r = this.r, swap = r() < 0.5, fu = r() < 0.5 ? -1 : 1, fw = r() < 0.5 ? -1 : 1;
+    const at = (u: number, w: number): [number, number] => (swap ? [cx + w * fw, cz + u * fu] : [cx + u * fu, cz + w * fw]);
+    const put = (u0: number, u1: number, w0: number, w1: number, o: Build) => {
+      const [ax, az] = at(u0, w0), [bx, bz] = at(u1, w1);
+      this.building(Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz), 0, o);
+    };
+    const h = 12 + r() * 4, [hx, hz] = at(0, -14.5);
+    put(-IN, IN, -IN, -2, { h, style: 1, roof: 'none' });
+    this.sawtooth(hx, h + 0.7, hz, swap ? 24 : 53, swap ? 53 : 24);
+    put(-IN, -5, 5, IN, { h: 8 + r() * 5, style: 3 });
+    // Двор: трубы, баки и обвязка между ними.
+    const [ax, az] = at(5, 10), [bx, bz] = at(20, 9), [tx, tz] = at(20, 21), [ux, uz] = at(8, 22), h1 = 42 + r() * 20;
+    for (const [x, z, q] of [[ax, az, h1], [bx, bz, h1 * (0.7 + r() * 0.2)]]) {
+      this.works.stack(x, z, q, q === h1);
+      this.map.addBox({ x0: x - 1.5, x1: x + 1.5, z0: z - 1.5, z1: z + 1.5, h: q });
+    }
+    for (const [x, z, R, H] of [[tx, tz, 4.6, 7.5], [ux, uz, 3.2, 5.4]]) {
+      this.works.tube(x, 0, z, x, H, z, R, R, 2);
+      this.works.tube(x, H, z, x, H + 1.1, z, R, 0.3, 2);
+      this.map.addBox({ x0: x - R * 0.86, x1: x + R * 0.86, z0: z - R * 0.86, z1: z + R * 0.86, h: H });
+    }
+    for (const y of [5.2, 6.1]) this.works.tube(tx, y, tz, bx, y, bz, 0.26), this.works.tube(bx, y, bz, ax, y, az, 0.26), this.works.tube(ax, y - 1, az, ux, y - 1, uz, 0.26);
+  }
+  /** Пилообразная крыша со светящимися фонарями в каждом зубе. */
+  private sawtooth(x: number, y: number, z: number, w: number, d: number) {
+    const along = w >= d, L = along ? w : d, S = along ? d : w, n = Math.max(2, Math.round(L / 7)), p = L / n, H = 2.7, a = Math.atan2(H, p);
+    for (let k = 0; k < n; k++) {
+      const c = -L / 2 + (k + 0.5) * p, e = c - p / 2;
+      const [mx, mz] = along ? [x + c, z] : [x, z + c], [ex, ez] = along ? [x + e, z] : [x, z + e];
+      this.box(mx, y + H / 2 - 0.12, mz, S, 0.24, Math.hypot(p, H), PLAIN, undefined, along ? Math.PI / 2 : 0, a);
+      this.box(ex, y, ez, along ? 0.25 : S, H, along ? S : 0.25);
+      this.box(ex + (along ? -0.16 : 0), y + 0.5, ez + (along ? 0 : -0.16), along ? 0.06 : S - 1.4, H - 0.9, along ? S - 1.4 : 0.06, GLOW, new THREE.Color(1.5, 0.62, 0.12).multiplyScalar(this.r() < 0.2 ? 0.15 : 0.6 + this.r() * 0.7));
+    }
+  }
+  /** Теплотрассы буквой П над улицами. */
+  private pipelines() {
+    for (let k = -4; k <= 0; k++)
+      for (const [x, z, X] of [[2.5 * PITCH + 14, k * PITCH, false], [3.5 * PITCH - 14, k * PITCH, false], [(3 + (k & 1)) * PITCH, (k + (k ? 0.5 : -0.5)) * PITCH + 14, true]] as const) {
+        if (this.r() < 0.35) continue;
+        for (const [o, y, q] of [[-0.45, 8.7, 0.38], [0.45, 8.7, 0.38], [0, 9.5, 0.2]]) {
+          const P = (a: number, h: number): [number, number, number] => (X ? [x + a, h, z + o] : [x + o, h, z + a]);
+          this.works.tube(...P(-13.4, 0), ...P(-13.4, y + q), q), this.works.tube(...P(13.4, 0), ...P(13.4, y + q), q), this.works.tube(...P(-13.4, y), ...P(13.4, y), q);
+        }
+        for (const s of [-1, 1]) {
+          const px = X ? x + s * 13.4 : x, pz = X ? z : z + s * 13.4;
+          this.box(px, 0.9, pz, X ? 0.95 : 2, 0.35, X ? 2 : 0.95, GLOW, new THREE.Color(2.6, 1.1, 0.05));
+          this.map.addBox({ x0: px - (X ? 0.45 : 0.9), x1: px + (X ? 0.45 : 0.9), z0: pz - (X ? 0.9 : 0.45), z1: pz + (X ? 0.9 : 0.45), h: 8 });
+        }
+      }
+  }
+
+  // --- Казимеж ---
+  /** Низкие доходные дома со ступенчатыми щипцами и проходами между ними. */
+  private tenements(i: number, j: number, cx: number, cz: number, s: number) {
+    const r = this.r, way = r() < 0.7 ? '+' : r() < 0.5 ? 'x' : 'z', key = i + ',' + j;
+    this.map.alleys.set(key, way);
+    const cut = (all: number, w: 'x' | 'z'): [number, number][] => (way === '+' || way === w ? [[-all, -3], [3, all]] : [[-all, all]]);
+    for (const [x0, x1] of cut(s, 'z')) for (const [z0, z1] of cut(s, 'x')) this.slabs.push({ x0: cx + x0, x1: cx + x1, z0: cz + z0, z1: cz + z1 });
+    const inset = ([a, b]: [number, number]): [number, number] => [a === -s ? -IN : a + 1, b === s ? IN : b - 1];
+    for (const X of cut(s, 'z').map(inset))
+      for (const Z of cut(s, 'x').map(inset)) {
+        // Длинную сторону делим на дома по 11–14 метров.
+        const wide = X[1] - X[0] >= Z[1] - Z[0], [a, b] = wide ? X : Z, n = Math.round((b - a) / 12.5), p = (b - a) / n;
+        for (let k = 0; k < n; k++) {
+          const u0 = a + k * p, u1 = u0 + p, o: Build = { h: 9.5 + r() * 8.5, style: this.pick([0, 0, 2]), roof: 'gable' };
+          if (wide) this.building(cx + u0, cx + u1, cz + Z[0], cz + Z[1], 0, o);
+          else this.building(cx + X[0], cx + X[1], cz + u0, cz + u1, 0, o);
+        }
+      }
+    if (way !== 'z') this.alley(cx, cz, 'x');
+    if (way !== 'x') this.alley(cx, cz, 'z');
+  }
+  /** Двускатная крыша: конёк вдоль длинной стороны, на торцах ступени. */
+  private gable(x: number, y: number, z: number, w: number, d: number, accent: THREE.Color) {
+    const along = w >= d, L = along ? w : d, S = along ? d : w, H = Math.min(5.2, S * 0.3), a = Math.atan2(H, S / 2), run = Math.hypot(S / 2, H) + 0.3;
+    const yaw = along ? 0 : Math.PI / 2;
+    for (const s of [-1, 1]) {
+      const o = (s * S) / 4;
+      this.box(x + (along ? 0 : o), y + H / 2 - 0.1, z + (along ? o : 0), L, 0.22, run, PLAIN, undefined, yaw, s * a);
+    }
+    for (const s of [-1, 1]) {
+      const o = s * (L / 2 - 0.2), gx = x + (along ? o : 0), gz = z + (along ? 0 : o);
+      for (const [q, t] of [[0.98, 0.3], [0.66, 0.66], [0.34, 1.04]]) this.box(gx, y, gz, along ? 0.5 : S * q, H * t + 0.35, along ? S * q : 0.5);
+      const n = 0.27 * s;
+      this.box(gx + (along ? n : 0), y + H * 0.28, gz + (along ? 0 : n), along ? 0.06 : 0.9, 1.3, along ? 0.9 : 0.06, GLOW, this.r() < 0.7 ? new THREE.Color(1.6, 0.72, 0.2) : accent.clone().multiplyScalar(1.4));
+    }
+    const k = (this.r() - 0.5) * L * 0.6;
+    this.box(x + (along ? k : S * 0.2), y + H * 0.4, z + (along ? S * 0.2 : k), 0.9, H * 0.9 + 0.6, 1.3);
+  }
+  /** Гирлянды фонариков поперёк улиц. */
+  private festoons() {
+    const warm = [new THREE.Color(3.4, 0.95, 0.16), new THREE.Color(3.2, 0.5, 0.12), new THREE.Color(3, 0.16, 0.3)];
+    const string = (x: number, z: number, X: boolean) => {
+      const c = this.pick([0, 0, 1, 2]);
+      for (let k = 0; k < 9; k++) {
+        const a = -12 + k * 3, y = 8.4 - 1.5 * (1 - (a / 12) ** 2);
+        this.lanterns.push({ p: new THREE.Vector3(X ? x + a : x, y, X ? z : z + a), c: k % 2 ? warm[0] : warm[c] });
+        if (k < 8) {
+          const a1 = a + 3, y1 = 8.4 - 1.5 * (1 - (a1 / 12) ** 2);
+          // Наклон вокруг поперечной оси: провод идёт от фонарика к фонарику.
+          this.box(X ? x + a + 1.5 : x, (y + y1) / 2 + 0.28, X ? z : z + a + 1.5, 0.035, 0.035, Math.hypot(3, y1 - y), PLAIN, undefined, X ? Math.PI / 2 : 0, -Math.atan2(y1 - y, 3));
+        }
+      }
+    };
+    for (let i = 0; i < 4; i++)
+      for (let j = 1; j < 4; j++)
+        for (const t of [-21, 21]) {
+          const cx = (i + 0.5) * PITCH, cz = (j + 0.5) * PITCH;
+          string((i + 1) * PITCH, cz + t, true);
+          string(cx + t, (j + 1) * PITCH, false);
+        }
+  }
+  /** Павильон на площади Новы: двенадцать граней, окошки с запеканками по кругу. */
+  private rotunda(x: number, z: number) {
+    const c = col(HEX.ember, 1), w = 13.4;
+    for (let k = 0; k < 3; k++) {
+      const yaw = (k * Math.PI) / 6;
+      this.box(x, 0, z, w, 4.7 - k * 0.02, w, 3, c, yaw, 0, 0.62);
+      this.box(x, 4.7 + k * 0.02, z, w + 2.6, 0.3, w + 2.6, PLAIN, undefined, yaw);
+      this.box(x, 4.58 + k * 0.012, z, w + 2.7, 0.1, w + 2.7, GLOW, c.clone().multiplyScalar(2.6), yaw);
+      this.box(x, 5, z, w * 0.5, 2.1 + k * 0.02, w * 0.5, 0, c, yaw, 0, 0.4);
+      this.box(x, 7.1 + k * 0.02, z, w * 0.62, 0.3, w * 0.62, PLAIN, undefined, yaw);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2, s = Math.sin(a), q = Math.cos(a);
+      this.signs.add('wide', x + s * 8.3, 6.1, z + q * 8.3, 7.2, 1.8, a, 9);
+    }
+    this.map.addBox({ x0: x - 7.4, x1: x + 7.4, z0: z - 4.6, z1: z + 4.6, h: 5 });
+    this.map.addBox({ x0: x - 4.6, x1: x + 4.6, z0: z - 7.4, z1: z + 7.4, h: 5 });
+  }
+
+  // --- Подгуже ---
+  /** Кладка Бернатка: две светящиеся арки через Вислу. */
+  private footbridge() {
+    const X = -2 * PITCH, z0 = RIVER_Z + 2, L = 236, N = 26, H = 34, c = col(HEX.cyan, 2.4), m = col('#19ffb2', 2);
+    const arc = (t: number) => H * 4 * t * (1 - t);
+    for (let k = 0; k < N; k++) {
+      const a = k / N, b = (k + 1) / N, ya = arc(a), yb = arc(b), dz = L / N;
+      for (const s of [-1, 1]) this.box(X + s * (3.4 - 2.2 * Math.sin(Math.PI * (a + b) * 0.5)), 2 + (ya + yb) / 2, z0 + ((a + b) / 2) * L, 0.55, 0.55, Math.hypot(dz, yb - ya) + 0.3, GLOW, s > 0 ? c : m, 0, -Math.atan2(yb - ya, dz));
+      if (k) this.box(X, 3.4, z0 + a * L, 0.07, Math.max(0.1, ya - 1.4), 0.07, GLOW, c.clone().multiplyScalar(0.35));
+    }
+    this.box(X, 2.4, z0 + L / 2, 7, 0.9, L);
+    for (const s of [-1, 1]) this.box(X + s * 3.5, 3.3, z0 + L / 2, 0.1, 0.12, L, GLOW, c);
+  }
+
+  /** Табло с названием района над въездом. На обороте — район, откуда едут. */
+  private gates() {
+    const add = (x: number, z: number, X: boolean, fwd: District, back: District) => {
+      // X — улица идёт вдоль x; fwd видит тот, кто едет в сторону роста координаты.
+      const y = 8.6, W = 16;
+      for (const s of [-1, 1]) {
+        const px = X ? x : x + s * 12.4, pz = X ? z + s * 12.4 : z;
+        this.box(px, 0, pz, 0.34, 10, 0.34);
+        this.posts.push({ x: px, z: pz });
+      }
+      this.box(x, 9.95, z, X ? 0.3 : 25.2, 0.3, X ? 25.2 : 0.3);
+      this.box(x, 7.35, z, X ? 0.2 : 25.2, 0.18, X ? 25.2 : 0.2);
+      const a = X ? -Math.PI / 2 : Math.PI, o = 0.22;
+      this.signs.add('gate', x - (X ? o : 0), y + 0.05, z - (X ? 0 : o), W, 2, a, fwd.gate, 0.3);
+      this.signs.add('gate', x + (X ? o : 0), y + 0.05, z + (X ? 0 : o), W, 2, a + Math.PI, back.gate, 0.3);
+    };
+    const { old, huta, kazimierz, podgorze } = DISTRICTS, D = 20;
+    for (let k = -4; k <= 0; k++) add(2 * PITCH + D, k * PITCH, true, huta, old);
+    for (const k of [3, 4]) add(k * PITCH, PITCH - D, false, kazimierz, huta);
+    for (const k of [1, 2]) add(k * PITCH, PITCH + D, false, kazimierz, old);
+    for (const k of [-1, -2, -3, -4]) add(k * PITCH, PITCH + D, false, podgorze, old);
+    for (const k of [2, 3, 4]) add(D, k * PITCH, true, kazimierz, podgorze);
+  }
+
   private plazaProps() {
     // Трамплины на площади и бетонные клумбы.
     this.ramp({ x: -46, z: 30, yaw: Math.PI, len: 10, w: 7, h: 2.6 });
@@ -385,7 +626,7 @@ export class City {
   }
 
   private buildLanterns() {
-    const g = new THREE.SphereGeometry(0.24, 7, 5).scale(1, 1.15, 1);
+    const g = new THREE.SphereGeometry(0.24, 6, 4).scale(1, 1.15, 1);
     const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), this.lanterns.length);
     const t = new THREE.Matrix4();
     this.lanterns.forEach((l, i) => (m.setMatrixAt(i, t.makeTranslation(l.p)), m.setColorAt(i, l.c)));
@@ -499,6 +740,7 @@ export class City {
 }
 
 const SIDE = 5;
+const ALL = Array.from({ length: 16 }, (_, i) => i);
 /** Та же hash11, что в шейдере асфальта: цвет фонаря и пятна под ним должны совпадать. */
 function frac11(p: number) {
   const f = Math.fround;
