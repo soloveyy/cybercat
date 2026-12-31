@@ -1,0 +1,292 @@
+import * as THREE from 'three';
+import { GRID, HEX, NO_REFLECT, PITCH, col } from '../config';
+import { clamp, rng } from '../core/util';
+import { glowMaterial } from '../render/glsl';
+import type { CityMap } from '../world/map';
+import { armorMaterial } from '../player/materials';
+import { CARGO, type Cargo } from './cargo';
+
+/** y и via есть у крыш: высота и путь по пандусу. */
+export interface Stop { x: number; z: number; y?: number; via?: [number, number][]; a: [number, number]; b: [number, number]; side: [number, number]; name: string }
+export interface Offer { stop: Stop; dest: Stop; item: string; cargo: Cargo; client: string; dist: number; pay: number; time: number; /** Номер главы, если клиент сюжетный. */ story?: number }
+export interface Result { offer: Offer; pay: number; tip: number; style: number; total: number; ratio: number; combo: number; bonus: number }
+
+const SHOPS = ['Pierogi 24/7', 'Ramen Kazimierz', 'Bar Mleczny', 'Obwarzanek 3000', 'Owl.exe Coffee', 'CAT FUEL Lab', 'Zapiekanki by Jan', 'Chip & Pawn', 'Night Pharmacy', 'Vistula Sushi', 'The Paw Workshop', 'Nowa Huta Market'];
+const CLIENTS = ['Pani Halina, 47th floor', 'Hacker bez_imienia', 'Professor Smok', 'DJ Midnight', 'Barista bot K-12', 'Boris, a rival cat', 'Inspector Nowak', 'Grandma in an exosuit', 'Club Piwnica', 'The Kowalski twins', 'The river tram captain', 'Someone in a basement'];
+
+export const REACH = 9;
+/** Цвет сюжетных заказов. */
+export const GOLD = '#ffd23e';
+
+/** Заказы смены: три предложения на карте, потом один адрес и таймер. */
+export class Orders {
+  readonly group = new THREE.Group();
+  offers: Offer[] = [];
+  current: Offer | null = null;
+  left = 0;
+  combo = 0;
+  done = 0;
+  failed = 0;
+  style = 0;
+  /** Целость посылки: падает от аварий и уменьшает оплату. */
+  intact = 1;
+  route: [number, number][] = [];
+  /** Чужая цель для навигатора: ворота гонки. Пока она есть, заказы скрыты. */
+  guide: Stop | null = null;
+  /** Даёт сюжету заменить одно из предложений. */
+  decorate: (o: Offer[]) => void = () => {};
+  private stops: Stop[] = [];
+  private roofs: Stop[] = [];
+  private r = rng((Date.now() % 100000) + 1);
+  private beacons: Beacon[] = [];
+  private chev: THREE.InstancedMesh;
+  private parcel: THREE.Mesh;
+  private fly = { t: 1, from: new THREE.Vector3(), to: new THREE.Vector3(), follow: false };
+  private routeT = 0;
+
+  constructor(private map: CityMap) {
+    let n = 0;
+    for (let i = -GRID; i <= GRID; i++)
+      for (let j = -GRID; j <= GRID; j++)
+        for (const [di, dj] of [[1, 0], [0, 1]]) {
+          if (!map.hasNode(i, j) || !map.hasNode(i + di, j + dj)) continue;
+          for (const s of [-1, 1]) {
+            const o = 7 * s, x = (i + di / 2) * PITCH + (di ? 0 : o), z = (j + dj / 2) * PITCH + (dj ? 0 : o);
+            this.stops.push({ x, z, a: [i, j], b: [i + di, j + dj], side: di ? [0, s] : [s, 0], name: SHOPS[n++ % SHOPS.length] });
+          }
+        }
+    this.roofs = map.roofs.map((f, i) => ({ ...f, name: `Skyway depot ${i + 1}` }));
+    for (let k = 0; k < 3; k++) {
+      const b = new Beacon();
+      this.beacons.push(b);
+      this.group.add(b.group);
+    }
+    // Стрелки маршрута на асфальте.
+    const s = new THREE.Shape([[-1.5, 0], [0, 1.1], [1.5, 0], [1.5, 0.62], [0, 1.72], [-1.5, 0.62]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.PI);
+    const N = 30, t = new Float32Array(N * 3).fill(1);
+    g.setAttribute('aTint', new THREE.InstancedBufferAttribute(t, 3));
+    this.chev = new THREE.InstancedMesh(g, glowMaterial('c = uCol * vC.x;', { uCol: { value: new THREE.Color() } }, { side: THREE.DoubleSide }), N);
+    this.chev.frustumCulled = false;
+    this.chev.layers.set(NO_REFLECT);
+    this.parcel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.42), armorMaterial(1, 1, 8, 9));
+    this.parcel.visible = false;
+    this.group.add(this.chev, this.parcel);
+  }
+
+  /** Одинаковое зерно даёт одинаковые заказы: нужно для гонки с призраком. */
+  seed(n: number) {
+    this.r = rng(n);
+  }
+  reset(p: THREE.Vector3) {
+    this.current = this.guide = null;
+    this.combo = this.done = this.failed = this.style = 0;
+    this.offers = [];
+    this.refill(p, true);
+  }
+  get accent() {
+    return this.guide ? HEX.amber : this.current ? HEX.magenta : HEX.cyan;
+  }
+
+  private pick<T>(a: readonly T[]) {
+    return a[Math.floor(this.r() * a.length)];
+  }
+  private near(x: number, z: number, a: number, b: number, avoid: Stop[] = []) {
+    const list = this.stops.filter((s) => {
+      const d = Math.abs(s.x - x) + Math.abs(s.z - z);
+      return d >= a && d <= b && !avoid.some((o) => Math.abs(o.x - s.x) + Math.abs(o.z - s.z) < 60);
+    });
+    return list.length ? this.pick(list) : this.pick(this.stops);
+  }
+  /** Случайная точка у дороги на расстоянии a–b от p. */
+  somewhere(p: THREE.Vector3, a: number, b: number) {
+    return this.near(p.x, p.z, a, b, this.offers.map((o) => o.stop));
+  }
+  private refill(p: { x: number; z: number }, first = false) {
+    const ranges = [[180, 280], [290, 420], [430, 620]];
+    this.offers = [];
+    for (let k = 0; k < 3; k++) {
+      const stop = this.near(p.x, p.z, first && !k ? 50 : 70, first && !k ? 120 : 260, this.offers.map((o) => o.stop));
+      // Иногда клиент ждёт на крыше депо.
+      const top = this.done > 0 && this.r() < 0.24 ? this.roofs.filter((q) => Math.abs(q.x - stop.x) + Math.abs(q.z - stop.z) > 150).sort((p, q) => Math.abs(p.x - stop.x) + Math.abs(p.z - stop.z) - Math.abs(q.x - stop.x) - Math.abs(q.z - stop.z))[0] : undefined;
+      const dest = top ?? this.near(stop.x, stop.z, ranges[k][0], ranges[k][1]);
+      const dist = Math.abs(dest.x - stop.x) + Math.abs(dest.z - stop.z);
+      // Первый заказ смены простой, дальше особые грузы попадаются всё чаще.
+      const cargo: Cargo = this.done && this.r() < 0.35 + k * 0.2 ? this.pick(['soup', 'glass', 'bomb', 'fuel'] as const) : 'plain', c = CARGO[cargo];
+      this.offers.push({ stop, dest, item: this.pick(c.items), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
+    }
+    this.decorate(this.offers);
+    this.show();
+  }
+  /** Ближайшая крыша, но не вплотную к точке s. */
+  roofNear(s: Stop) {
+    const d = (q: Stop) => Math.abs(q.x - s.x) + Math.abs(q.z - s.z);
+    return this.roofs.filter((q) => d(q) > 130).sort((a, b) => d(a) - d(b))[0];
+  }
+  /** Груз потерян: взрыв или кража. */
+  lose(p: THREE.Vector3) {
+    if (!this.current) return;
+    this.current = null;
+    this.combo = this.style = 0;
+    this.failed++;
+    this.refill(p);
+  }
+  private show() {
+    this.beacons.forEach((b, i) => {
+      const s = this.current ? (i ? null : this.current.dest) : this.offers[i]?.stop;
+      b.group.visible = !!s;
+      const o = this.current ?? this.offers[i];
+      if (s) b.place(s.x, s.z, s.y ?? this.map.heightAt(s.x, s.z), o?.story !== undefined ? GOLD : this.accent);
+    });
+    (this.chev.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(col(this.accent, 1.5));
+    this.routeT = 0;
+  }
+  /** Куда сейчас ведёт навигатор. */
+  target(p: THREE.Vector3): Stop {
+    if (this.guide) return this.guide;
+    if (this.current) return this.current.dest;
+    return this.offers.reduce((a, o) => (Math.hypot(o.stop.x - p.x, o.stop.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? o.stop : a), this.offers[0].stop);
+  }
+
+  update(dt: number, t: number, p: THREE.Vector3, ev: { pickup(o: Offer): void; deliver(r: Result): void; fail(o: Offer): void }) {
+    this.beacons.forEach((b, i) => {
+      b.update(t);
+      b.group.visible = !this.guide && (this.current ? !i : !!this.offers[i]);
+    });
+    (this.chev.material as THREE.ShaderMaterial).uniforms.uCol.value.copy(col(this.accent, 1.5));
+    const inside = (s: Stop) => Math.hypot(s.x - p.x, s.z - p.z) < REACH && (!s.y || p.y > s.y - 1);
+    if (this.guide) {
+      // Идёт гонка: заказы ждут.
+    } else if (this.current) {
+      this.left -= dt;
+      const o = this.current;
+      if (inside(o.dest)) {
+        const ratio = clamp(this.left / o.time), combo = ++this.combo;
+        const mult = 1 + Math.min(combo - 1, 8) * 0.15;
+        const tip = Math.round(o.pay * ratio * 1.1), style = Math.round(this.style * 0.12);
+        const total = Math.round((o.pay + tip + style) * mult * this.intact);
+        this.done++;
+        this.toss(p, new THREE.Vector3(o.dest.x + o.dest.side[0] * 6, 1.1, o.dest.z + o.dest.side[1] * 6), false);
+        this.current = null;
+        const bonus = Math.max(7, Math.round(8 + o.dist / 30 - this.done * 0.7));
+        this.refill(o.dest);
+        ev.deliver({ offer: o, pay: o.pay, tip, style, total, ratio, combo, bonus });
+        this.style = 0;
+      } else if (this.left <= 0) {
+        this.current = null;
+        this.combo = 0;
+        this.failed++;
+        this.style = 0;
+        this.refill(p);
+        ev.fail(o);
+      }
+    } else
+      for (const o of this.offers)
+        if (inside(o.stop)) {
+          this.current = o;
+          this.left = o.time;
+          this.style = 0;
+          this.intact = 1;
+          this.toss(new THREE.Vector3(o.stop.x + o.stop.side[0] * 6, 1.6, o.stop.z + o.stop.side[1] * 6), p, true);
+          this.show();
+          ev.pickup(o);
+          break;
+        }
+
+    this.routeT -= dt;
+    if (this.routeT <= 0) {
+      this.routeT = 0.25;
+      const t = this.target(p), v = t.via;
+      if (!v) this.route = rightLane([p.x, p.z], this.map.route(p.x, p.z, t));
+      // На крышу ведём через пандус; кто уже наверху или на пандусе, тому прямо.
+      else if (p.y > 4) this.route = [[t.x, t.z]];
+      else if (p.y > 0.4 || Math.hypot(p.x - v[1][0], p.z - v[1][1]) < 13) this.route = [v[2], [t.x, t.z]];
+      else this.route = [...rightLane([p.x, p.z], this.map.route(p.x, p.z, { ...t, x: v[0][0], z: v[0][1] })), v[1], v[2], [t.x, t.z]];
+    }
+    this.layChevrons(p, t);
+    this.updateParcel(dt, p);
+  }
+
+  private toss(a: THREE.Vector3, b: THREE.Vector3, follow: boolean) {
+    this.fly = { t: 0, from: a.clone(), to: b.clone(), follow };
+    if (!follow) this.fly.from.y += 1.3;
+    this.parcel.visible = true;
+  }
+  updateParcel(dt: number, p: THREE.Vector3) {
+    const f = this.fly;
+    if (f.t >= 1) return;
+    f.t = Math.min(1, f.t + dt / (f.follow ? 0.42 : 0.8));
+    if (f.follow) f.to.set(p.x, p.y + 1.2, p.z);
+    this.parcel.position.lerpVectors(f.from, f.to, f.t);
+    this.parcel.position.y += Math.sin(f.t * Math.PI) * 2.2;
+    this.parcel.rotation.set(f.t * 7, f.t * 5, 0);
+    if (f.t >= 1) this.parcel.visible = false;
+  }
+
+  private layChevrons(p: THREE.Vector3, t: number) {
+    const pts: [number, number][] = [[p.x, p.z], ...this.route], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const tint = this.chev.geometry.getAttribute('aTint') as THREE.InstancedBufferAttribute;
+    let n = 0, run = 0, next = 9, y = p.y;
+    const step = 6.5;
+    for (let i = 0; i < pts.length - 1 && n < 30; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.5) continue;
+      while (next <= run + L && n < 30) {
+        const k = (next - run) / L, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+        y = this.map.heightAt(x, z, y + 1.6);
+        m.compose(new THREE.Vector3(x, y + 0.07, z), q.setFromAxisAngle(up, Math.atan2(bx - ax, bz - az)), one);
+        this.chev.setMatrixAt(n, m);
+        const w = 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - n * 0.8)) ** 2;
+        tint.setXYZ(n, w * clamp(1.15 - n / 30) * clamp((next - 6) / 8), 0, 0);
+        n++;
+        next += step;
+      }
+      run += L;
+    }
+    this.chev.count = n;
+    this.chev.instanceMatrix.needsUpdate = true;
+    tint.needsUpdate = true;
+  }
+}
+
+/** Сдвигает маршрут с оси дороги в правую полосу: на оси стоят опоры монорельса. */
+export function rightLane(from: [number, number], pts: [number, number][]): [number, number][] {
+  const o = 3.6;
+  const right = (a: [number, number], b: [number, number]): [number, number] => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    return Math.abs(dx) > Math.abs(dz) ? [0, Math.sign(dx)] : [-Math.sign(dz), 0];
+  };
+  return pts.map((p, i) => {
+    if (i === pts.length - 1) return p;
+    const a = right(i ? pts[i - 1] : from, p), b = right(p, pts[i + 1]);
+    return [p[0] + (a[0] || b[0]) * o, p[1] + (a[1] || b[1]) * o];
+  });
+}
+
+/** Столб света над точкой. */
+export class Beacon {
+  readonly group = new THREE.Group();
+  private c = new THREE.Color();
+  private box: THREE.Mesh;
+  constructor() {
+    const u = { uCol: { value: this.c } };
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(REACH - 0.6, REACH - 0.6, 5.5, 48, 1, true).translate(0, 2.75, 0), glowMaterial(/* glsl */ `
+      float h = vUv.y; float s = smoothstep(.5,.0,abs(fract(vUv.x*24.0 + h*2.0 - uTime*.5)-.5)-.22);
+      c = uCol*(safePow(1.0-h,2.6)*(.22 + .55*s) + smoothstep(.03,.0,h)*2.0);`, u, { side: THREE.DoubleSide }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 130, 20, 1, true).translate(0, 65, 0), glowMaterial(/* glsl */ `
+      vec3 V = normalize(cameraPosition-vW); float e = safePow(abs(dot(normalize(vN),V)),2.0);
+      c = uCol*e*(.55*safePow(1.0-vUv.y,1.3))*(.75+.25*sin(vW.y*.9-uTime*7.0)) * smoothstep(3.0,14.0,distance(vW.xz,cameraPosition.xz));`, u, { side: THREE.DoubleSide }));
+    this.box = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), glowMaterial(/* glsl */ `
+      vec3 V = normalize(cameraPosition-vW); c = uCol*(.35 + 2.2*safePow(1.0-abs(dot(normalize(vN),V)),2.0));`, u));
+    this.box.position.y = 3.4;
+    this.group.add(wall, beam, this.box);
+  }
+  place(x: number, z: number, y: number, hex: string) {
+    this.group.position.set(x, y, z);
+    this.c.copy(col(hex, 1.5));
+  }
+  update(t: number) {
+    this.box.rotation.y = t * 1.8;
+    this.box.position.y = 3.4 + Math.sin(t * 2.4) * 0.25;
+  }
+}

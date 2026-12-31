@@ -1,0 +1,617 @@
+import './style.css';
+import * as THREE from 'three';
+import { HEX, PITCH, col } from './config';
+import { Sound } from './core/audio';
+import { Input } from './core/input';
+import { clamp, cutout, damp, loadImage, noiseTexture, toAxis } from './core/util';
+import type { Game } from './game/ctx';
+import { CargoWatch } from './game/cargo';
+import { Drones } from './game/drones';
+import { Garage } from './game/garage';
+import { Ghost } from './game/ghost';
+import { Hud } from './game/hud';
+import { Photo } from './game/photo';
+import { Replay, type Shot } from './game/replay';
+import { Rivals } from './game/rivals';
+import { type Offer, Orders, type Result } from './game/orders';
+import { persist, save } from './game/save';
+import { STRAYS, Strays } from './game/strays';
+import { Story } from './game/story';
+import { Props } from './physics/props';
+import { Physics, Tumble } from './physics/world';
+import { Cat } from './player/cat';
+import { neonEnvironment } from './player/materials';
+import { Pcat } from './player/pcat';
+import { Tricks } from './player/tricks';
+import { Vehicle } from './player/vehicle';
+import { ChaseCamera } from './render/chase';
+import { Particles, Trail } from './render/fx';
+import { shared } from './render/glsl';
+import { Pipeline } from './render/pipeline';
+import { City } from './world/city';
+import { Landmarks } from './world/landmarks';
+import { People } from './world/people';
+import { Rain, buildAirTraffic, buildSky } from './world/sky';
+import { Traffic } from './world/traffic';
+import { Weather } from './world/weather';
+
+type State = 'menu' | 'garage' | 'talk' | 'photo' | 'replay' | 'play' | 'pause' | 'over';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const SHIFT = 60;
+
+async function boot() {
+  await Promise.all([document.fonts.load('800 40px "Tektur Variable"', 'Aż'), document.fonts.load('700 40px "Tektur Variable"', 'Ąż')]);
+  const art = async (n: string) => cutout(await loadImage(`./img/${n}.webp`));
+  const [wink, ride, happy, pack] = await Promise.all(['wink', 'ride', 'happy', 'pack'].map(art));
+  shared.tNoise.value = noiseTexture();
+
+  const scene = new THREE.Scene();
+  const fog = (scene.fog = new THREE.FogExp2(0x000000, 1)); // через него погода попадает во встроенные материалы
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 1500);
+  camera.layers.enable(1);
+  const pipe = new Pipeline(scene, camera);
+  scene.environment = neonEnvironment(pipe.renderer);
+  scene.environmentIntensity = 0.8;
+
+  const city = new City(pipe.reflection, { wink, ride, happy, pack });
+  const marks = new Landmarks();
+  marks.build();
+  const phys = await Physics.create(city.map, city.slabs, city.posts), props = new Props(phys, city.map);
+  const traffic = new Traffic(city.map, phys), people = new People(city.map), rain = new Rain(), fx = new Particles(), trail = new Trail(), orders = new Orders(city.map);
+  scene.add(buildSky(), city.group, marks.group, buildAirTraffic(), traffic.group, people.group, rain.mesh, fx.mesh, trail.mesh, orders.group, props.group);
+
+  // Свет, который едет вместе с котом: ключевой, контровые цвета улицы.
+  const key = new THREE.DirectionalLight(0xffd2a8, 1.5), rimA = new THREE.PointLight(0xffffff, 26, 14, 1.7), rimB = new THREE.PointLight(0xffffff, 26, 14, 1.7);
+  scene.add(key, key.target, rimA, rimB);
+  const hemi = new THREE.HemisphereLight(0x5a6fae, 0x3a1a2c, 0.75), weather = new Weather(fog, hemi);
+  scene.add(hemi);
+
+  const rig = new THREE.Group(), tilt = new THREE.Group(), pcat = new Pcat(), cat = new Cat();
+  tilt.add(pcat.group, cat.group);
+  rig.add(tilt);
+  scene.add(rig);
+  const tumble = new Tumble(phys, scene, cat.parts, cat.group, pcat.group);
+
+  const input = new Input(), sound = new Sound(), hud = new Hud(city.map), chase = new ChaseCamera(camera, city.map, (x, y, z) => traffic.covers(x, y, z));
+  await hud.load();
+
+  let state: State = 'menu', time = 0, clock = SHIFT, cash = 0, shown = 0, hit = 0, boostK = 0, lastTick = 0;
+  const stat = { drift: 0, near: 0, air: 0, top: 0, tricks: 0 };
+  let nearChain = 0, nearT = 0, happyT = 0, grace = 0, fallYaw = 0;
+
+  const tricks = new Tricks();
+  const styleAdd = (n: number) => void (orders.current && (orders.style += n));
+  const car = new Vehicle(city.map, {
+    crash(p, x, y, z, vx, vz) {
+      hit = Math.min(1, hit + p / 26);
+      chase.kick(p / 24);
+      fx.burst(Math.min(46, 8 + p * 1.8), x, y, z, 2 + p * 0.28, [6, 2.4, 0.5]);
+      sound.play('crash', clamp(p / 18, 0.25, 1));
+      if (state === 'play' && !tumble.active && cargo.crash(p)) return;
+      if (p > WIPE && state === 'play' && grace <= 0 && !tumble.active) return fall(p, vx, vz);
+      if (p > 9 && state === 'play') {
+        hud.pop('Ouch', 'mid', 'red');
+        hud.face('worried', 1.4);
+        nearChain = 0;
+      }
+    },
+    jump() {
+      sound.play('jump');
+    },
+    land(air) {
+      cargo.land(air);
+      const tr = tricks.land();
+      if (state === 'play' && tr.bad && !tumble.active) return fall(12, car.vel.x, car.vel.z);
+      if (state === 'play' && tr.n) {
+        styleAdd(tr.pts);
+        stat.tricks += tr.n;
+        replay.mark('trick', tr.n > 1 ? `${tr.n} tricks in one jump` : tr.name, tr.pts * 1.5);
+        cash += Math.round(tr.pts * 0.25);
+        car.boost = Math.min(1, car.boost + 0.22 * tr.n);
+        hud.pop(`${tr.n > 1 ? `${tr.n} tricks` : tr.name} landed +${Math.round(tr.pts * 0.25)} zł`, 'big', 'orange');
+        hud.face('happy', 1.8);
+        sound.play('gate');
+      }
+      sound.play('land');
+      chase.kick(clamp(air * 0.35, 0.05, 0.5));
+      for (let i = 0; i < 18; i++) spray(1.6);
+      if (air > 0.55 && !tr.n && state === 'play') {
+        const pts = Math.round(air * 60);
+        stat.air = Math.max(stat.air, air);
+        if (air > 0.9) replay.mark('air', `Air time ${air.toFixed(1)} s`, air * 45);
+        styleAdd(pts);
+        car.boost = Math.min(1, car.boost + air * 0.16);
+        hud.pop(`Air time ${air.toFixed(1)} s`, 'mid', 'cyan');
+        hud.face('happy', 1.6);
+      }
+    },
+    driftEnd(pts, turbo) {
+      if (state !== 'play') return;
+      stat.drift += pts;
+      styleAdd(pts);
+      if (pts > 110) replay.mark('drift', `Drift +${Math.round(pts)}`, pts * 0.45);
+      if (turbo) sound.play('turbo'), chase.kick(0.12);
+      hud.pop(`${pts > 160 ? 'Drift legend' : pts > 70 ? 'Clean slide' : 'Drift'} +${Math.round(pts)}`, pts > 70 ? 'mid' : 'small', 'orange');
+    },
+  });
+  const eyeAt = new THREE.Vector3(-0.163, 0.002, 0.26);
+  /** Общий контекст для игровых модулей. */
+  const G: Game = {
+    scene, camera, city, car, orders, traffic, phys, fx, sound, hud, input, chase,
+    get time() { return time; }, set time(v) { time = v; },
+    get clock() { return clock; }, set clock(v) { clock = v; },
+    get cash() { return cash; }, set cash(v) { cash = v; },
+    get fallen() { return tumble.active; },
+    eye: (o) => cat.head.localToWorld(o.copy(eyeAt)),
+    earn: (n) => void (cash += n),
+    addTime: (s) => ((clock += s), hud.addTime(s)),
+    style: styleAdd,
+    hurt: (k) => cargo.hurt(k),
+    fall,
+  };
+  const drones = new Drones(G), cargo = new CargoWatch(G), garage = new Garage(car, pcat, drones, cargo, sound);
+  const rivals = new Rivals(G);
+  const story = new Story(G);
+  const strays = new Strays(G), ghost = new Ghost(G);
+  scene.add(drones.group, rivals.group, strays.group, ghost.group);
+  pcat.group.add(strays.buddy);
+  garage.cats = () => strays.names();
+  const replay = new Replay(G, tumble, rig, tilt, [...rivals.list.map((c) => c.r.group), ...drones.bodies]);
+  const photo = new Photo(G, pipe, () => (tumble.active ? tumble.pos : replay.shot.fallen && photoFrom === 'replay' ? tumble.seen : { x: car.pos.x, y: car.pos.y + 0.95, z: car.pos.z }));
+  let photoFrom: State = 'play';
+  story.onOpen = (o) => (state === 'play' || state === 'talk') && show(o ? 'talk' : 'play');
+  story.onLevel = () => garage.apply();
+  rivals.onFinish = (place, gang, t, rec) => {
+    const prize = [gang.prize, 90, 0, 0][place - 1], bonus = [20, 10, 5, 0][place - 1];
+    cash += prize;
+    if (bonus) G.addTime(bonus);
+    sound.play(place === 1 ? 'deliver' : place < 4 ? 'pickup' : 'fail');
+    hud.pop(['First place', 'Second place', 'Third place', 'Last place'][place - 1], 'big', place === 1 ? 'orange' : place < 4 ? 'cyan' : 'red');
+    hud.pop(`${t.toFixed(1)} s${rec ? ', new best' : ''}${prize ? ` · +${prize} zł` : ''}`, 'mid', 'cyan');
+    hud.face(place < 3 ? 'happy' : 'worried', 2.5);
+    if (place === 1) happyT = 2.4;
+    if (place < 3) replay.mark('race', place === 1 ? `Beat ${gang.name}` : 'Race finish', place === 1 ? 150 : 60);
+  };
+
+  /** Сильный удар: кот вылетает из седла, время на миг замедляется. */
+  function fall(p: number, vx: number, vz: number, up = 0) {
+    fallYaw = Math.atan2(vx, vz);
+    tricks.reset();
+    chase.aim(v.copy(car.pos).setY(car.pos.y + 1));
+    chase.kick(0.9);
+    tumble.start(v.set(vx, up, vz), p);
+    replay.mark('fall', up ? 'Special delivery' : p > 24 ? 'Meet the wall' : 'Nine lives', p * 5 + up * 16);
+    phys.movePlayer(car.pos, car.heading, false);
+    hit = 1;
+    nearChain = 0;
+    cargo.hurt(0.2);
+    sound.play('glass');
+    fx.burst(60, car.pos.x, car.pos.y + 0.8, car.pos.z, 9, [6, 2.2, 0.4], 0.05);
+    fx.burst(30, car.pos.x, car.pos.y + 0.8, car.pos.z, 6, [0.6, 2.4, 3.4], 0.035);
+    hud.face('worried', 3);
+    hud.pop('Thrown off', 'big', 'red');
+    if (orders.current) hud.pop(`Package ${Math.round(orders.intact * 100)}% intact`, 'mid', 'orange');
+  }
+  /** Возвращаем кота на ближайшую полосу лицом к маршруту. */
+  function getUp() {
+    const p = tumble.pos;
+    replay.drop();
+    tumble.stop();
+    let { x, z } = p;
+    const ax = toAxis(x, PITCH), az = toAxis(z, PITCH), goal = orders.route[0] ?? [0, 0];
+    let yaw = car.heading;
+    if (Math.max(Math.abs(x), Math.abs(z)) > 72 || city.map.blocked(x, z, 0.5, 1.2)) {
+      const alongZ = Math.abs(ax) < Math.abs(az);
+      const dir = Math.sign(alongZ ? goal[1] - z : goal[0] - x) || 1;
+      if (alongZ) (x = clamp(x - ax, -336, 336) - dir * 4.6), (yaw = dir > 0 ? 0 : Math.PI);
+      else (z = clamp(z - az, -336, 336) + dir * 4.6), (yaw = (dir * Math.PI) / 2);
+      // Не ставим кота внутрь машины или опоры.
+      for (let k = 0; k < 12; k++) {
+        if (!traffic.cars.some((c) => Math.hypot(c.x - x, c.z - z) < c.hl + 2.2) && !city.map.blocked(x, z, 0.5, 1.2)) break;
+        if (alongZ) z -= dir * 5;
+        else x -= dir * 5;
+      }
+    }
+    car.reset(x, z, yaw, car.boost);
+    chase.snap(car);
+    trail.reset(car.pos);
+    grace = 2;
+    hit = 1;
+    fx.burst(50, x, 1, z, 5, [0.4, 4, 5], 0.05);
+    sound.play('turbo');
+  }
+  weather.onChange = (t) => state === 'play' && hud.pop(t, 'small', 'cyan');
+  weather.onBolt = (delay) => {
+    sound.play('thunder', delay);
+    if (state === 'play' && !rivals.active) drones.zap();
+  };
+  traffic.onCrash = (p, x, y, z) => {
+    const d = Math.hypot(x - car.pos.x, z - car.pos.z);
+    if (d > 70) return;
+    sound.play('crash', clamp((p / 16) * (1 - d / 80), 0.12, 0.9));
+    fx.burst(Math.min(34, 6 + p * 2), x, y, z, 3 + p * 0.3, [6, 2.4, 0.5]);
+    if (d < 14) chase.kick(clamp(p / 60, 0, 0.3));
+  };
+  traffic.onScrape = (x, y, z) => fx.burst(2, x, y, z, 4.5, [6, 2.6, 0.6], 0.032);
+  traffic.onHonk = (c) => sound.play('honk', clamp(1.2 - Math.hypot(c.x - car.pos.x, c.z - car.pos.z) / 20, 0.2, 1));
+
+  const v = new THREE.Vector3(), right = new THREE.Vector3();
+  function spray(k: number) {
+    const s = Math.sin(car.heading), c = Math.cos(car.heading), side = (Math.random() - 0.5) * 2;
+    fx.emit(car.pos.x - s * 0.75, car.pos.y + 0.08, car.pos.z - c * 0.75, car.vel.x * 0.35 - c * side * 1.6 * k, (0.8 + Math.random() * 1.6) * k, car.vel.z * 0.35 + s * side * 1.6 * k, 0.16, 0.19, 0.26, 0.4 + Math.random() * 0.3, 0.1 + Math.random() * 0.12, 5);
+  }
+
+  function place() {
+    if (tumble.active) tumble.stop();
+    grace = 0;
+    tricks.reset();
+    props.reset();
+    drones.reset();
+    hud.race(null);
+    car.reset(2.8, PITCH_START, Math.PI);
+    traffic.reset(car.pos.x, car.pos.z);
+    people.reset(car.pos);
+    chase.snap(car);
+    trail.reset(car.pos);
+    orders.reset(car.pos);
+    story.reset();
+    rivals.pace = { friend: 2.2, rival: 0.6 }[story.flags.boris] ?? 1;
+    rivals.reset();
+    strays.reset();
+    replay.reset();
+  }
+  const show = (s: State) => {
+    state = s;
+    input.capture = s === 'play' || s === 'talk' || s === 'photo' || s === 'replay';
+    $('menu').hidden = s !== 'menu';
+    $('garage').hidden = s !== 'garage';
+    $('pause').hidden = s !== 'pause';
+    $('over').hidden = s !== 'over';
+    $('photo').hidden = s !== 'photo';
+    $('film').hidden = s !== 'replay';
+    orders.group.visible = s !== 'replay' && s !== 'photo';
+    $('hud').classList.toggle('on', s === 'play' || s === 'pause');
+    if (s === 'talk') $('hud').classList.remove('on');
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+  const bestText = () => {
+    const b = save.best;
+    $('race-ghost').hidden = !ghost.best;
+    $('best').textContent = [b ? `Best shift: ${b.toLocaleString('en-US')} zł` : '', save.bank ? `Bank: ${Math.round(save.bank).toLocaleString('en-US')} zł` : ''].filter(Boolean).join(' · ');
+  };
+  function startShift(race = false) {
+    sound.start();
+    sound.play('ui');
+    clock = SHIFT;
+    cash = shown = hit = nearChain = 0;
+    Object.assign(stat, { drift: 0, near: 0, air: 0, top: 0, tricks: 0 });
+    const again = race ? ghost.best : null, seed = again?.seed ?? (Date.now() % 1e6) + 1, n = again?.shift ?? save.shifts++;
+    weather.begin(n);
+    orders.seed(seed);
+    ghost.start(race, seed, n);
+    hud.versus(null);
+    place();
+    show('play');
+    hud.face('wink', 2.5);
+    hud.pop(ghost.racing ? 'Beat your ghost' : 'Let’s roll', 'big', ghost.racing ? 'cyan' : 'orange');
+    hud.hint(ghost.racing ? `Same orders, same weather. Your record is ${ghost.best!.sum.toLocaleString('en-US')} zł` : 'Follow the cyan arrows to the beam of light');
+  }
+  function endShift() {
+    if (tumble.active) getUp();
+    replay.drop();
+    $('highlights').hidden = !replay.clips.length;
+    show('over');
+    sound.play('fail');
+    const sum = Math.round(cash), rec = sum > save.best;
+    if (rec) save.best = sum;
+    save.bank += sum;
+    const lead = ghost.delta;
+    ghost.finish(sum);
+    persist();
+    $('rank-cap').textContent = rec && sum ? 'New record' : 'Shift over';
+    $('rank').textContent = sum >= 1800 ? 'Legend of Neo-Kraków' : sum >= 900 ? 'No-Middleman Runner' : sum >= 350 ? 'Street Courier' : 'Trainee';
+    const rows: [string, string, string?][] = [['Earned', `${sum.toLocaleString('en-US')} zł`, 'sum'], ['Delivered', String(orders.done)], ['Drift points', Math.round(stat.drift).toLocaleString('en-US')], ['Near misses', String(stat.near)], ['Tricks', String(stat.tricks)], ['Top speed', `${Math.round(stat.top * 3.6)} km/h`], ['Strays', `${strays.count} of ${STRAYS}`]];
+    if (ghost.racing) rows.splice(1, 0, ['Against your ghost', `${lead < 0 ? '−' : '+'}${Math.abs(lead).toLocaleString('en-US')} zł`]);
+    $('stats').replaceChildren(...rows.map(([a, b, k]) => {
+      const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      if (k) d.className = k;
+      dt.textContent = a;
+      dd.textContent = b;
+      d.append(dt, dd);
+      return d;
+    }));
+    bestText();
+  }
+  $('start').onclick = $('again').onclick = () => startShift();
+  $('race-ghost').onclick = () => startShift(true);
+  const openGarage = () => (garage.render(), show('garage'));
+  $('to-garage').onclick = $('over-garage').onclick = openGarage;
+  $('garage-back').onclick = () => (bestText(), show('menu'));
+  $('resume').onclick = () => show('play');
+  $('quit').onclick = endShift;
+  const openPhoto = () => {
+    photoFrom = state === 'replay' ? 'replay' : 'play';
+    show('photo');
+    photo.open();
+  };
+  photo.onClose = () => (photo.close(), show(photoFrom));
+  $('to-photo').onclick = openPhoto;
+  $('highlights').onclick = () => {
+    show('replay');
+    replay.start();
+    trail.reset(car.pos);
+  };
+  replay.onTitle = (t, i, n) => {
+    $('film-title').textContent = t;
+    $('film-n').textContent = n > 1 ? `Highlight ${i} of ${n}` : 'Highlight';
+    trail.reset(car.pos);
+  };
+  const endReplay = () => {
+    replay.stop();
+    trail.reset(car.pos);
+    show('over');
+  };
+  addEventListener('blur', () => state === 'play' && show('pause'));
+
+  function nearMiss(dt: number) {
+    nearT -= dt;
+    if (nearT <= 0) nearChain = 0;
+    for (const c of traffic.near(car.pos, 7)) {
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = car.pos.x - c.x, dz = car.pos.z - c.z, f = Math.abs(dx * s + dz * k), l = Math.abs(dx * k - dz * s);
+      const rel = Math.hypot(car.vel.x - c.vx, car.vel.z - c.vz);
+      if (f < c.hl && l > c.hw + 0.55 && l < c.hw + 1.75 && rel > 9 && car.speed > 13 && time - c.passed > 3) {
+        c.passed = time;
+        nearT = 4;
+        nearChain++;
+        stat.near++;
+        styleAdd(18 * nearChain);
+        if (nearChain > 2) replay.mark('near', `${nearChain} near misses in a row`, nearChain * 24);
+        car.boost = Math.min(1, car.boost + 0.07);
+        sound.play('near');
+        hud.pop(nearChain > 1 ? `Near miss ×${nearChain}` : 'Near miss', nearChain > 2 ? 'mid' : 'small', 'cyan');
+      }
+    }
+  }
+
+  const orderEvents = {
+    pickup(o: Offer) {
+      sound.play('pickup');
+      hud.pop('Package on board', 'big', 'magenta');
+      hud.hint('Now follow the pink arrows to your client');
+      hud.face('angry', 1.5);
+      G.addTime(5);
+      // Со второго заказа корпорация замечает курьера.
+      if (orders.done > 0 && drones.heat < 1 + orders.done * 0.4) drones.alert(1);
+      cargo.start();
+      story.pickup(o);
+    },
+    deliver(r: Result) {
+      sound.play('deliver');
+      cash += Math.round(r.total * story.share * strays.bonus);
+      G.addTime(r.bonus);
+      hud.pop(r.ratio > 0.5 ? 'Lightning fast' : r.ratio > 0.22 ? 'Delivered' : 'Just in time', 'big', 'orange');
+      hud.pop(`+${Math.round(r.total * story.share * strays.bonus)} zł, ${r.tip} in tips`, 'mid', 'cyan');
+      hud.hint(orders.done === 1 ? 'Hold Space in a turn to drift. Drifting charges your Shift boost' : '');
+      hud.face('happy', 2.6);
+      happyT = 2.4;
+      fx.burst(50, car.pos.x, car.pos.y + 1.2, car.pos.z, 6, [0.4, 4, 5], 0.06);
+      fx.burst(40, car.pos.x, car.pos.y + 1.2, car.pos.z, 6, [5, 1.6, 0.3], 0.06);
+      if (r.ratio > 0.3) replay.mark('deliver', r.offer.dest.y ? 'Rooftop delivery' : 'Lightning delivery', 30 + r.total * 0.08);
+      story.deliver(r.offer);
+    },
+    fail() {
+      sound.play('fail');
+      hud.pop('Order went cold', 'big', 'red');
+      hud.face('worried', 2);
+    },
+  };
+
+  function step(real: number) {
+    // Первые мгновения падения идут в замедлении.
+    const dt = state === 'photo' ? 0 : state === 'replay' ? real * replay.rate : tumble.active && state !== 'pause' ? real * (tumble.t < 0.35 ? 0.3 : 1) : real;
+    grace -= dt;
+    time += dt;
+    shared.uTime.value = time;
+    if (input.hit('KeyM')) sound.toggle();
+    if (input.hit('Escape') || input.hit('KeyP')) {
+      if (state === 'play') show('pause');
+      else if (state === 'pause') show('play');
+      else if (state === 'garage') bestText(), show('menu');
+      else if (state === 'photo') photo.onClose();
+      else if (state === 'replay') endReplay();
+    } else if (input.hit('KeyV')) {
+      if (state === 'play' || state === 'replay') openPhoto();
+      else if (state === 'photo') photo.onClose();
+    }
+    if ((input.hit('Enter') || input.hit('Space')) && (state === 'menu' || state === 'over') && !(document.activeElement instanceof HTMLButtonElement)) startShift();
+    const play = state === 'play', still = state === 'pause' || state === 'talk' || state === 'photo', frozen = still || state === 'replay';
+    if (state === 'talk') orders.updateParcel(dt, car.pos);
+    if (state === 'replay' && ((!replay.update(dt) || input.hit('Enter') || input.hit('Space')) && !replay.next())) endReplay();
+    story.update(real, time);
+    if (!frozen) weather.update(dt, play);
+    if (!frozen) {
+      const near = [...traffic.near(car.pos), ...rivals.near];
+      if (tumble.active) car.pos.set(tumble.pos.x, 0, tumble.pos.z), car.vel.set(0, 0, 0), (car.speed = 0), (car.boosting = car.drifting = car.braking = false);
+      else if (play) car.update(dt, rivals.state === 'grid' ? { throttle: 0, brake: 0, steer: 0, drift: false, boost: false } : input, near);
+      else if (state === 'over') car.update(dt, { throttle: 0, brake: 1, steer: 0, drift: false, boost: false }, near);
+      traffic.update(dt, car.pos, car.vel);
+      phys.movePlayer(car.pos, car.heading, !tumble.active);
+      phys.step(dt);
+      traffic.settle();
+      props.hits(time, car.speed, (x, y, z, kind) => {
+        sound.play('thud', clamp(car.speed / 26, 0.2, 1));
+        fx.burst(8, x, y, z, 3 + car.speed * 0.12, kind === 'carton' ? [0.5, 0.32, 0.16] : [4, 1.6, 0.3], 0.035);
+        chase.kick(kind === 'crate' || kind === 'barrel' ? 0.14 : 0.05);
+        if (kind !== 'carton' && kind !== 'cone') car.vel.multiplyScalar(0.95);
+        if (play) styleAdd(4);
+      });
+      props.sync();
+      if (tumble.active) {
+        tumble.update(dt);
+        const b = tumble.bikePos;
+        if (b && b.y < 0.7 && tumble.bikeSpeed > 3 && Math.random() < 0.7) fx.burst(2, b.x, 0.1, b.z, 4, [6, 2.4, 0.5], 0.032);
+        if (tumble.t > 2.7 || (tumble.t > 1.6 && tumble.speed < 0.35)) getUp();
+      }
+      people.update(dt, time, car.pos, car.speed);
+      marks.update(time);
+    }
+    if (play) {
+      // Во время гонки часы смены стоят.
+      if (!rivals.active) clock -= dt;
+      stat.top = Math.max(stat.top, car.speed);
+      nearMiss(dt);
+      orders.update(dt, time, car.pos, orderEvents);
+      car.tune.grip = garage.grip * weather.grip;
+      drones.sight = weather.kind === 'fog' ? 7.5 : 12;
+      rivals.update(dt);
+      cargo.update(dt);
+      story.calm = Math.max(0, story.calm - dt);
+      drones.off = story.peace;
+      if (drones.off && drones.heat) drones.reset();
+      if (story.heat) drones.alert(story.heat), (story.heat = 0);
+      if (!rivals.active) drones.update(dt);
+      else if (drones.heat) drones.reset();
+      hud.marks = [
+        ...drones.spots,
+        ...rivals.list.filter((c) => c.on).map((c) => ({ x: c.x, z: c.z, c: rivals.gang.color, r: 9 })),
+        ...(rivals.spot && !rivals.active && !orders.current ? [{ x: rivals.spot.x, z: rivals.spot.z, c: rivals.gang.color, r: 12, edge: true }] : []),
+      ];
+      strays.update(dt, time);
+      ghost.update(dt, car.lean);
+      if (ghost.racing) hud.versus(ghost.delta);
+      car.jam = damp(car.jam, drones.slow > 0 ? 1 : 0, 9, dt);
+      hud.heat(Math.max(drones.chasing, Math.round(drones.heat)));
+      if (clock < 10 && Math.ceil(clock) !== lastTick) (lastTick = Math.ceil(clock)), sound.play('tick');
+      if (clock <= 0) endShift();
+    }
+    shown = damp(shown, cash, 7, dt);
+    hit = damp(hit, 0, 4.5, dt);
+    happyT -= dt;
+    boostK = damp(boostK, car.boosting ? 1 : 0, 7, dt);
+    const spd = clamp(car.speed / 47);
+
+    // Кот и скутер. В повторе позу уже поставила запись.
+    const film = state === 'replay' || (state === 'photo' && photoFrom === 'replay'), down = film ? replay.shot.fallen : tumble.active;
+    if (film) boostK = replay.shot.boost;
+    else {
+      rig.position.copy(car.pos);
+      rig.rotation.set(0, car.heading, 0);
+      tilt.rotation.set(car.pitch, 0, car.lean + Math.sin(time * 24) * car.wobble * 0.22);
+      const tk = play && !tumble.active ? tricks.update(dt, input, !car.grounded && car.air > 0.1) : null;
+      if (tk) sound.play('near'), hud.pop(tk, 'small', 'cyan');
+      // Сальто вокруг центра масс, а не вокруг колёс.
+      if (!tumble.active) {
+        tilt.rotation.x += tricks.pitch;
+        tilt.rotation.y = tricks.yaw;
+        tilt.position.set(0, 0.75 - 0.75 * Math.cos(tricks.pitch), -0.75 * Math.sin(tricks.pitch));
+      }
+    }
+    pcat.update(still ? 0 : dt, { speed: car.speed, steer: car.steer, brake: car.braking || state === 'over', boost: boostK });
+    const mood = film ? (photo.mood ?? replay.shot.mood) : photo.mood ? photo.mood : happyT > 0 || state === 'over' || state === 'talk' ? 'happy' : tricks.active ? 'angry' : tumble.active || hit > 0.25 || !car.grounded ? 'shock' : car.boosting || car.drifting ? 'angry' : 'smirk';
+    cat.setMood(mood);
+    if (play) hud.face(mood === 'shock' ? 'worried' : mood === 'angry' ? 'angry' : mood === 'happy' ? 'happy' : 'smirk');
+    cat.update(dt, time, { steer: car.steer, speed: car.speed, boost: boostK, air: !car.grounded, fallen: down, look: play || state === 'photo' || film ? (input.lookBack ? 1.1 : 0) : Math.sin(time * 0.5) * 0.35 });
+
+    // Брызги, искры, шлейф.
+    if (!still && !down && car.grounded && car.speed > 8) {
+      if (Math.random() < car.speed / 40) spray(0.55 + spd * 0.5);
+      if (car.drifting) {
+        for (let i = 0; i < 3; i++) spray(1.25);
+        if (Math.random() < 0.6) fx.burst(1, car.pos.x - Math.sin(car.heading) * 0.7, car.pos.y + 0.06, car.pos.z - Math.cos(car.heading) * 0.7, 3.4, [5, 1.7, 0.3], 0.035);
+      }
+    }
+    tilt.updateWorldMatrix(true, false);
+    v.copy(pcat.tailLight).applyMatrix4(tilt.matrixWorld);
+    right.set(-Math.cos(car.heading), 0, Math.sin(car.heading));
+    trail.tint.copy(pcat.seamCol).multiplyScalar(2.2);
+    trail.update(dt, v, right, clamp((car.speed - 9) / 26) * (car.drifting ? 1.2 : 0.75) + boostK * 0.7, boostK);
+    fx.update(still ? 0 : dt, pipe.renderer.domElement.height * 0.9);
+
+    if (state === 'menu' || state === 'over' || state === 'garage' || state === 'talk') cinematic(dt);
+    else if (state === 'photo') photo.update(real);
+    else if (state === 'replay') void 0; // камеру уже поставил режиссёр повтора
+    else if (tumble.active) chase.crash(real, time, tumble.pos, fallYaw, tumble.t);
+    else chase.update(dt, time, car, input.lookBack);
+    rain.update(car.vel, still ? 0 : dt, weather.rain, weather.wind);
+    streetLight();
+
+    const gu = city.ground.material.uniforms;
+    gu.uPlayer.value.set(car.pos.x, car.pos.y, car.pos.z, tumble.active ? 0 : clamp(1 - car.pos.y * 0.3));
+    gu.uHead.value.set(Math.sin(car.heading), Math.cos(car.heading));
+    gu.uBoost.value = boostK;
+    const lu = pipe.lens.uniforms;
+    lu.uTime.value = time % 100;
+    lu.uSpeed.value = play ? spd * spd : state === 'photo' ? photo.blur * 2.2 : film ? spd * spd * 0.3 : 0;
+    lu.uBoost.value = state === 'photo' ? photo.blur * 0.5 : boostK;
+    lu.uHit.value = state === 'photo' ? 0 : hit * 0.8;
+
+    sound.update({ speed: car.speed, throttle: play ? input.throttle : 0, boost: car.boosting, slip: car.slip, drift: car.drifting, active: play || state === 'replay', rain: weather.rain });
+    if (play) hud.update(dt, time, { clock, cash: shown, speed: car.speed, boost: car.boost, boosting: car.boosting, pos: car.pos, heading: car.heading, cam: camera, cars: traffic.cars }, orders);
+    if (state === 'play') replay.record(dt, Object.assign(now, { speed: car.speed, steer: car.steer, boost: boostK, grounded: car.grounded, drifting: car.drifting, braking: car.braking, fallen: tumble.active, boosting: car.boosting, mood }));
+    input.endFrame();
+  }
+  const now = {} as Shot;
+
+  let showK = 0;
+  /** Киношный облёт кота для меню и итогов. */
+  function cinematic(dt: number) {
+    showK = damp(showK, state === 'garage' ? 1 : 0, 4, dt);
+    const a = car.heading + 0.62 + Math.sin(time * 0.16) * 0.42 + showK * (0.75 + Math.sin(time * 0.23) * 0.6), d = 2.75 + showK * 0.45, s = Math.sin(a), c = Math.cos(a);
+    camera.position.set(car.pos.x + s * d, car.pos.y + 1.12 + Math.sin(time * 0.21) * 0.12, car.pos.z + c * d);
+    // Кот стоит правее центра: слева меню.
+    const off = innerWidth > 900 && state !== 'talk' ? 0.78 : 0;
+    camera.up.set(0, 1, 0);
+    camera.lookAt(car.pos.x - c * off, car.pos.y + (state === 'talk' ? 0.72 : 1.02) - showK * 0.22, car.pos.z + s * off);
+    if (Math.abs(camera.fov - 48) > 0.01) (camera.fov = 48), camera.updateProjectionMatrix();
+  }
+
+  const cA = new THREE.Color(), cB = new THREE.Color();
+  function streetLight() {
+    const p = car.pos, w = 0.5 + 0.5 * Math.sin(p.x * 0.031 + p.z * 0.023), q = 0.5 + 0.5 * Math.sin(p.x * 0.019 - p.z * 0.037 + 1.4);
+    cA.copy(col(HEX.magenta)).lerp(col(HEX.ember), q);
+    cB.copy(col(HEX.cyan)).lerp(col('#4a5cff'), w);
+    rimA.color.copy(cA);
+    rimB.color.copy(cB);
+    // Вспышки от фонарей: свет пульсирует, когда проезжаешь мимо.
+    const pulse = 0.65 + 0.5 * Math.cos(((Math.abs(Math.sin(car.heading)) > 0.7 ? p.x : p.z) / 28) * Math.PI * 2 + Math.PI) ** 2;
+    const s = Math.sin(car.heading), c = Math.cos(car.heading);
+    rimA.position.set(p.x - c * 2.6 - s * 1.6, p.y + 2.5, p.z + s * 2.6 - c * 1.6);
+    rimB.position.set(p.x + c * 2.6 - s * 1.2, p.y + 2.0, p.z - s * 2.6 - c * 1.2);
+    rimA.intensity = 20 * pulse;
+    rimB.intensity = 20 * (1.4 - pulse * 0.6);
+    const m = state === 'play' || state === 'pause' || (state === 'photo' && photoFrom === 'play') ? -1 : 1;
+    key.position.set(p.x + s * 3 * m, p.y + 5, p.z + c * 3 * m);
+    key.target.position.copy(p);
+  }
+
+  weather.begin(save.shifts);
+  place();
+  bestText();
+  show('menu');
+  let last = performance.now();
+  const loop = (now: number) => {
+    const raw = (now - last) / 1000;
+    last = now;
+    step(clamp(raw, 0, 0.05));
+    pipe.render(raw);
+    pipe.adapt(raw);
+  };
+  step(0.016);
+  pipe.render(0.016);
+  pipe.renderer.setAnimationLoop(loop);
+  $('load').classList.add('off');
+
+  if (import.meta.env.DEV) {
+    Object.assign(window, { game: { G, strays, ghost, replay, photo, story, tricks, weather, rivals, save, garage, openGarage, cargo, drones, phys, props, tumble, car, orders, traffic, input, pipe, camera, city, step, startShift, get state() { return state; }, get clock() { return clock; }, set clock(x: number) { clock = x; } } });
+  }
+}
+const PITCH_START = 132;
+/** Скорость удара, после которой кот не удержится в седле: около 50 км/ч. */
+const WIPE = 14;
+
+boot().catch((e) => {
+  console.error(e);
+  const l = $('load');
+  l.classList.add('err');
+  l.querySelector('span')!.textContent = `The game could not start: ${e instanceof Error ? e.message : e}. It needs a browser with WebGL 2.`;
+});

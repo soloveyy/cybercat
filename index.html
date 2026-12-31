@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0B0E13" />
+    <title>CYBERCAT: Direct Delivery, No Middlemen</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF6B1A' d='M4 3l7 6h10l7-6v15a12 11 0 0 1-24 0z'/%3E%3Ccircle cx='11' cy='17' r='2.2' fill='%230B0E13'/%3E%3Ccircle cx='21' cy='17' r='2.2' fill='%230B0E13'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="stage"></div>
+
+    <div id="hud" aria-live="off">
+      <div class="clock"><span class="cap">Shift</span><b id="clock">60</b><i id="clock-add"></i></div>
+      <div class="cash">
+        <span class="cap">Earned</span><b><span id="cash">0</span> <small>zł</small></b>
+        <span id="combo"></span><span id="vs" hidden></span>
+      </div>
+      <section id="bill">
+        <header><canvas id="mug" width="176" height="176"></canvas><div><span class="cap" id="bill-cap"></span><strong id="bill-to"></strong><p id="bill-item"></p></div></header>
+        <div class="bar"><i id="bill-bar"></i></div>
+        <div id="cargo" hidden><b id="cargo-name"></b><span class="bar"><i id="cargo-bar"></i></span><b id="cargo-v"></b></div>
+        <footer><span id="bill-time"></span><span id="bill-pay"></span></footer>
+      </section>
+      <canvas id="map" width="440" height="440"></canvas>
+      <div class="speed">
+        <b id="speed">0</b><span class="cap">km/h</span>
+        <div id="boost"></div>
+        <span class="cap boost-cap">Boost <kbd>Shift</kbd></span>
+      </div>
+      <section id="race" hidden><b><span id="race-place"></span><small id="race-of"></small></b><div><strong id="race-gate"></strong><span id="race-time"></span></div></section>
+      <div id="ask" hidden><kbd id="ask-key">F</kbd><span id="ask-text"></span></div>
+      <div id="heat" hidden><span>KRAKORP</span><i></i><i></i><i></i><i></i></div>
+      <div id="eye" hidden><b></b><kbd>E</kbd></div>
+      <div id="pop"></div>
+      <div id="tags"></div>
+      <div id="hint"></div>
+    </div>
+
+    <div id="talk" role="dialog" aria-labelledby="talk-name" hidden>
+      <canvas id="talk-face" width="400" height="400"></canvas>
+      <div><strong id="talk-name"></strong><p id="talk-text"></p><div id="talk-options"></div><span id="talk-next"><kbd>Enter</kbd></span></div>
+    </div>
+
+    <main id="menu" class="screen">
+      <div class="sheet">
+        <p class="stamp">BEZPOSREDNIK · CE-86</p>
+        <h1>CYBER<br />CAT</h1>
+        <p class="lead">Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.</p>
+        <div class="row"><button id="start">Start shift</button><button id="race-ghost" class="ghost" hidden>Race your ghost</button><button id="to-garage" class="ghost">Garage</button></div>
+        <dl class="keys">
+          <div><dt><kbd>WASD</kbd></dt><dd>ride</dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd>boost</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>drift, air tricks</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>hack drones</dd></div>
+          <div><dt><kbd>Q</kbd></dt><dd>purr to strays</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>race a gang</dd></div>
+          <div><dt><kbd>V</kbd></dt><dd>photo mode</dd></div>
+          <div><dt><kbd>C</kbd></dt><dd>look back</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>sound</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>pause</dd></div>
+        </dl>
+        <p id="best"></p>
+      </div>
+    </main>
+
+    <div id="garage" class="screen" hidden>
+      <div class="sheet wide">
+        <p class="stamp">Bank: <b id="bank"></b></p>
+        <h2>Garage</h2>
+        <ul id="parts"></ul>
+        <div id="paints" role="group" aria-label="Paint"></div>
+        <p id="cats-cap"></p>
+        <ul id="cats"></ul>
+        <button id="garage-back">Back</button>
+      </div>
+    </div>
+
+    <div id="pause" class="screen" hidden>
+      <div class="sheet"><h2>Paused</h2><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="quit" class="ghost">End shift</button></div>
+    </div>
+
+    <div id="over" class="screen" hidden>
+      <div class="sheet">
+        <p class="stamp" id="rank-cap">Shift over</p>
+        <h2 id="rank"></h2>
+        <dl id="stats"></dl>
+        <div class="row"><button id="again">Another shift</button><button id="highlights" class="ghost">Highlights</button><button id="over-garage" class="ghost">Garage</button></div>
+      </div>
+    </div>
+
+    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><kbd>Enter</kbd> next <kbd>V</kbd> photo <kbd>Esc</kbd> back</p></div>
+
+    <div id="photo" hidden>
+      <div class="deck">
+        <div class="chips" id="photo-filters" role="group" aria-label="Filter"></div>
+        <div class="chips" id="photo-moods" role="group" aria-label="Expression"></div>
+        <div class="dials">
+          <label>Zoom <input id="photo-fov" type="range" min="16" max="95" /></label>
+          <label>Tilt <input id="photo-roll" type="range" min="-45" max="45" /></label>
+          <label>Speed <input id="photo-speed" type="range" min="0" max="100" /></label>
+        </div>
+        <div class="row"><button id="photo-save">Save photo</button><button id="photo-close" class="ghost">Back</button></div>
+      </div>
+      <p>Drag to orbit, right-drag to move, scroll to get closer. <kbd>H</kbd> hide panel</p>
+      <i id="photo-flash"></i>
+    </div>
+
+    <div id="load"><b>CYBERCAT</b><span>Powering up the neon…</span></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

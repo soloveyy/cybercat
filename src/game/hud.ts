@@ -1,0 +1,306 @@
+import * as THREE from 'three';
+import { GRID, HEX, LIMIT, PITCH, PLAZA } from '../config';
+import { clamp, cutout, loadImage } from '../core/util';
+import type { CityMap } from '../world/map';
+import { CARGO } from './cargo';
+import { GOLD, type Orders } from './orders';
+
+export type Mug = 'wink' | 'angry' | 'happy' | 'smirk' | 'worried';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Интерфейс поверх сцены: обычные HTML и CSS, карта и портрет — на canvas. */
+export class Hud {
+  private mugs = {} as Record<Mug, HTMLCanvasElement>;
+  private mug: Mug = 'smirk';
+  private mugHold = 0;
+  private base: HTMLCanvasElement;
+  private tags: HTMLDivElement[] = [];
+  private last: Record<string, string> = {};
+  private v = new THREE.Vector3();
+  private prompts = new Map<string, { text: string; key: string }>();
+  /** Метки на карте: дроны, соперники, гонки, коты. */
+  marks: { x: number; z: number; c: string; r: number; edge?: boolean }[] = [];
+
+  constructor(private map: CityMap) {
+    $('boost').innerHTML = '<i></i>'.repeat(16);
+    for (let i = 0; i < 3; i++) {
+      const d = document.createElement('div');
+      $('tags').append(d);
+      this.tags.push(d);
+    }
+    this.base = this.drawBase();
+  }
+  async load() {
+    await Promise.all((['wink', 'angry', 'happy', 'smirk', 'worried'] as Mug[]).map(async (k) => (this.mugs[k] = cutout(await loadImage(`./img/${k}.webp`)))));
+  }
+
+  private set(id: string, v: string) {
+    if (this.last[id] === v) return;
+    this.last[id] = v;
+    $(id).textContent = v;
+  }
+  face(m: Mug, hold = 0) {
+    if (hold) this.mugHold = hold;
+    else if (this.mugHold > 0) return;
+    this.mug = m;
+  }
+  pop(text: string, size: 'big' | 'mid' | 'small', color: 'orange' | 'cyan' | 'magenta' | 'red') {
+    const d = document.createElement('div');
+    d.className = `${size} ${color}`;
+    d.textContent = text;
+    const p = $('pop');
+    while (p.children.length > 3) p.firstChild!.remove();
+    p.append(d);
+    d.addEventListener('animationend', () => d.remove());
+  }
+  addTime(s: number) {
+    const e = $('clock-add');
+    e.textContent = `+${s} s`;
+    e.classList.remove('go');
+    void e.offsetWidth;
+    e.classList.add('go');
+  }
+  /** Прицел кибер-глаза на дроне: кольцо заполняется по ходу взлома. */
+  reticle(p: THREE.Vector3 | null, k: number, active: number, cam?: THREE.PerspectiveCamera) {
+    const e = $('eye');
+    if (!p || !cam) return void (e.hidden = true);
+    const v = this.v.copy(p).project(cam);
+    e.hidden = v.z > 1;
+    e.style.transform = `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((0.5 - v.y * 0.5) * innerHeight).toFixed(1)}px)`;
+    e.style.setProperty('--k', `${Math.round(k * 360)}deg`);
+    e.classList.toggle('act', !!active);
+  }
+  heat(n: number) {
+    if (this.last.heat === String(n)) return;
+    this.last.heat = String(n);
+    const e = $('heat');
+    e.hidden = !n;
+    [...e.querySelectorAll('i')].forEach((c, i) => c.classList.toggle('on', i < n));
+  }
+  /** Состояние особого груза в накладной. */
+  cargo(c: { label: string; color: string; v: number } | null) {
+    const e = $('cargo');
+    e.hidden = !c;
+    if (!c) return;
+    this.set('cargo-name', c.label);
+    this.set('cargo-v', `${Math.round(c.v * 100)}%`);
+    e.style.setProperty('--c', c.color);
+    e.classList.toggle('bad', c.v < 0.35);
+    $('cargo-bar').style.transform = `scaleX(${c.v.toFixed(3)})`;
+  }
+  /** Подсказка действия на клавишу F. Каждый модуль ставит свою. */
+  prompt(id: string, text: string, key = 'F') {
+    if (text) this.prompts.set(id, { text, key });
+    else if (!this.prompts.delete(id)) return;
+    const t = [...this.prompts.values()].pop();
+    $('ask').hidden = !t;
+    this.set('ask-text', t?.text ?? '');
+    this.set('ask-key', t?.key ?? '');
+  }
+  /** Заполнение подсказки, пока держат клавишу. */
+  charge(k: number) {
+    $('ask').style.setProperty('--k', `${Math.round(k * 100)}%`);
+  }
+  /** Счёт против призрака. */
+  versus(d: number | null) {
+    $('vs').hidden = d === null;
+    if (d === null) return;
+    $('vs').classList.toggle('bad', d < 0);
+    this.set('vs', `Ghost ${d < 0 ? '−' : '+'}${Math.abs(d).toLocaleString('en-US')} zł`);
+  }
+  race(r: { place: number; of: number; gate: number; gates: number; time: number; color: string } | null) {
+    $('race').hidden = !r;
+    $('bill').hidden = !!r;
+    if (!r) return;
+    $('race').style.setProperty('--a', r.color);
+    this.set('race-place', String(r.place));
+    this.set('race-of', `/${r.of}`);
+    this.set('race-gate', `Gate ${Math.min(r.gate + 1, r.gates)} of ${r.gates}`);
+    this.set('race-time', `${r.time.toFixed(1)} s`);
+  }
+  hint(t: string) {
+    this.set('hint', t);
+  }
+
+  update(dt: number, t: number, s: { clock: number; cash: number; speed: number; boost: number; boosting: boolean; pos: THREE.Vector3; heading: number; cam: THREE.PerspectiveCamera; cars: { x: number; z: number }[] }, o: Orders) {
+    this.mugHold -= dt;
+    this.set('clock', String(Math.max(0, Math.ceil(s.clock))));
+    $('clock').parentElement!.classList.toggle('low', s.clock < 10);
+    this.set('cash', Math.round(s.cash).toLocaleString('en-US'));
+    this.set('combo', o.combo > 1 ? `Streak ${o.combo} · ×${(1 + Math.min(o.combo - 1, 8) * 0.15).toFixed(2)}` : '');
+    this.set('speed', String(Math.round(s.speed * 3.6)));
+    const seg = $('boost'), n = Math.ceil(s.boost * 16 - 0.01);
+    if (this.last.seg !== String(n)) {
+      this.last.seg = String(n);
+      [...seg.children].forEach((c, i) => c.classList.toggle('on', i < n));
+    }
+    seg.classList.toggle('hot', s.boosting);
+
+    const c = o.current, bill = $('bill');
+    bill.classList.toggle('drop', !!c);
+    const near = c ?? o.offers.find((q) => q.stop === o.target(s.pos)) ?? o.offers[0];
+    this.set('bill-cap', c ? 'Deliver to' : 'Nearest pickup');
+    this.set('bill-to', c ? c.client : near.stop.name);
+    this.set('bill-item', c ? `Inside: ${c.item}${o.intact < 0.995 ? `. ${Math.round(o.intact * 100)}% intact` : ''}` : `Pick up: ${near.item}${CARGO[near.cargo].label ? `. ${CARGO[near.cargo].label}` : ''}`);
+    const k = c ? clamp(o.left / c.time) : 1;
+    $('bill-bar').style.transform = `scaleX(${k.toFixed(3)})`;
+    this.set('bill-time', c ? `${Math.max(0, o.left).toFixed(1)} s` : `${Math.round(near.dist)} m trip`);
+    this.set('bill-pay', `${near.pay} zł + tips`);
+
+    this.drawMug(t);
+    this.drawMap(s, o);
+    this.drawTags(s, o);
+  }
+
+  private drawMug(t: number) {
+    const g = $<HTMLCanvasElement>('mug').getContext('2d')!, S = 176, img = this.mugs[this.mug];
+    const gr = g.createLinearGradient(0, 0, S, S);
+    gr.addColorStop(0, '#3b0d44');
+    gr.addColorStop(1, '#06364a');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, S, S);
+    if (img) {
+      const [x, y, w] = this.mug === 'wink' ? [0, 10, 512] : [104, -8, 300];
+      g.drawImage(img, x, y, w, w, 2, 6 + Math.sin(t * 2.2) * 2, S - 4, S - 4);
+    }
+    g.fillStyle = 'rgba(0,0,0,.2)';
+    for (let y = (t * 22) % 5; y < S; y += 5) g.fillRect(0, y, S, 1.6);
+  }
+
+  private drawBase() {
+    const R = LIMIT + 40, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d')!;
+    g.translate(R, R);
+    g.fillStyle = '#0a0d14';
+    g.fillRect(-R, -R, R * 2, R * 2);
+    g.fillStyle = '#0a3547';
+    g.fillRect(-R, LIMIT + 16, R * 2, 60);
+    g.strokeStyle = '#5b6577';
+    g.lineWidth = 17;
+    for (let i = -GRID; i <= GRID; i++) {
+      g.beginPath();
+      g.moveTo(i * PITCH, -LIMIT - 8);
+      g.lineTo(i * PITCH, LIMIT + 8);
+      g.moveTo(-LIMIT - 8, i * PITCH);
+      g.lineTo(LIMIT + 8, i * PITCH);
+      g.stroke();
+    }
+    g.fillStyle = '#4a3a2e';
+    g.fillRect(-PLAZA, -PLAZA, PLAZA * 2, PLAZA * 2);
+    for (const [k, d] of this.map.alleys) {
+      const [i, j] = k.split(',').map(Number), x = (i + 0.5) * PITCH, z = (j + 0.5) * PITCH;
+      g.strokeStyle = '#2f6b7a';
+      g.lineWidth = 5;
+      g.beginPath();
+      if (d === 'x') g.moveTo(x - 32, z), g.lineTo(x + 32, z);
+      else g.moveTo(x, z - 32), g.lineTo(x, z + 32);
+      g.stroke();
+    }
+    for (const b of this.map.boxes) {
+      if (Math.max(Math.abs(b.x0), Math.abs(b.z0)) > LIMIT + 14 || b.h < 1) continue;
+      g.fillStyle = b.deck ? '#5a3a1c' : '#171c28';
+      g.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+    }
+    g.strokeStyle = '#ff8a2a';
+    for (const r of this.map.ramps) {
+      g.lineWidth = r.w * 0.7;
+      g.beginPath();
+      g.moveTo(r.x, r.z);
+      g.lineTo(r.x + Math.sin(r.yaw) * r.len, r.z + Math.cos(r.yaw) * r.len);
+      g.stroke();
+    }
+    return c;
+  }
+  private drawMap(s: { pos: THREE.Vector3; heading: number; cars: { x: number; z: number }[]; speed: number }, o: Orders) {
+    const g = $<HTMLCanvasElement>('map').getContext('2d')!, S = 440, z = 1.75 - clamp(s.speed / 47) * 0.35, R = LIMIT + 40;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#0a0d14';
+    g.fillRect(0, 0, S, S);
+    // Вперёд — вверх. На карте x вправо, z вниз, поэтому поворот на heading - π.
+    g.translate(S / 2, S * 0.62);
+    g.scale(z, z);
+    g.rotate(s.heading - Math.PI);
+    g.translate(-s.pos.x, -s.pos.z);
+    g.globalAlpha = 0.95;
+    g.drawImage(this.base, -R, -R);
+    g.globalAlpha = 1;
+    g.strokeStyle = o.accent;
+    g.lineWidth = 6;
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(s.pos.x, s.pos.z);
+    for (const [x, y] of o.route) g.lineTo(x, y);
+    g.stroke();
+    g.fillStyle = '#ffffff66';
+    for (const c of s.cars) if (Math.abs(c.x - s.pos.x) + Math.abs(c.z - s.pos.z) < 240) g.fillRect(c.x - 2, c.z - 2, 4, 4);
+    const m = g.getTransform();
+    const list = o.guide ? [o.guide] : o.current ? [o.current.dest] : o.offers.map((q) => q.stop);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const q of this.marks) {
+      let x = m.a * q.x + m.c * q.z + m.e, y = m.b * q.x + m.d * q.z + m.f;
+      if (q.edge) (x = clamp(x, 18, S - 18)), (y = clamp(y, 18, S - 18));
+      g.fillStyle = q.c;
+      g.beginPath();
+      g.arc(x, y, q.r, 0, 7);
+      g.fill();
+    }
+    for (const q of list) {
+      const x = clamp(m.a * q.x + m.c * q.z + m.e, 22, S - 22), y = clamp(m.b * q.x + m.d * q.z + m.f, 22, S - 22);
+      g.fillStyle = o.accent;
+      g.beginPath();
+      g.moveTo(x, y - 15);
+      g.lineTo(x + 15, y);
+      g.lineTo(x, y + 15);
+      g.lineTo(x - 15, y);
+      g.fill();
+    }
+    // Игрок — оранжевая кошачья голова.
+    g.translate(S / 2, S * 0.62);
+    g.fillStyle = HEX.ember;
+    g.strokeStyle = '#0b0e13';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(-15, 11);
+    g.lineTo(-14, -18);
+    g.lineTo(-5, -9);
+    g.lineTo(5, -9);
+    g.lineTo(14, -18);
+    g.lineTo(15, 11);
+    g.quadraticCurveTo(0, 21, -15, 11);
+    g.stroke();
+    g.fill();
+  }
+
+  private drawTags(s: { pos: THREE.Vector3; cam: THREE.PerspectiveCamera }, o: Orders) {
+    const goal = o.target(s.pos);
+    const list = o.guide ? [{ s: o.guide, n: 'Gate' }] : o.current ? [{ s: o.current.dest, n: o.current.dest.y ? 'Client on the roof' : 'Client' }] : o.offers.map((q) => ({ s: q.stop, n: `${q.story !== undefined ? `★ ${q.client} · ` : ''}${q.pay} zł${CARGO[q.cargo].label ? ` · ${CARGO[q.cargo].label}` : ''}` }));
+    this.tags.forEach((el, i) => {
+      const q = list[i];
+      el.hidden = !q;
+      if (!q) return;
+      const v = this.v.set(q.s.x, 7 + (q.s.y ?? 0), q.s.z).applyMatrix4(s.cam.matrixWorldInverse), behind = v.z > 0;
+      const main = q.s === goal;
+      v.applyMatrix4(s.cam.projectionMatrix);
+      let x = behind ? -v.x : v.x, y = behind ? -1 : v.y;
+      if (behind) x = Math.sign(x) || 1;
+      // За кадром подсказываем направление только к текущей цели.
+      if (!main && (behind || Math.abs(v.x) > 0.96)) {
+        el.hidden = true;
+        return;
+      }
+      const px = clamp((x * 0.5 + 0.5) * innerWidth, 270, innerWidth - 310), py = clamp((0.5 - y * 0.5) * innerHeight, 150, innerHeight - 270);
+      el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
+      el.style.setProperty('--t', !o.guide && (o.current ?? o.offers[i])?.story !== undefined ? GOLD : o.accent);
+      const txt = `${q.n}|${Math.round(Math.hypot(q.s.x - s.pos.x, q.s.z - s.pos.z))} m`;
+      if (el.dataset.t !== txt) {
+        el.dataset.t = txt;
+        const [a, b] = txt.split('|');
+        el.textContent = a;
+        const sm = document.createElement('small');
+        sm.textContent = b;
+        el.append(sm);
+      }
+    });
+  }
+}
