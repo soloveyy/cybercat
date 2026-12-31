@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CURB, LIMIT, NO_REFLECT, RIVER_Z } from '../config';
 import type { Reflection } from '../render/reflection';
 import { COMMON, shared } from '../render/glsl';
+import { DISTRICTS, EAST, SOUTH, type ZoneId } from './district';
 import { merge } from '../core/geo';
 
 export interface Slab { x0: number; x1: number; z0: number; z1: number }
@@ -40,6 +41,8 @@ export class Ground {
   }
 }
 
+const lampOf = (id: ZoneId) => `vec3(${DISTRICTS[id].lamp!.map((v) => v.toFixed(3)).join(',')})`;
+
 const FRAG = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying vec4 vR;
 uniform sampler2D tRefl, tNoise; uniform float uTime, uBoost, uWet, uRain; uniform vec4 uPlayer; uniform vec2 uHead;
@@ -59,7 +62,10 @@ vec2 ripples(vec2 p){
   }
   return n;
 }
-vec3 lampColor(float road){
+/** Цвет фонаря, стоящего в точке at: по району, а в Старом городе по улице. Пара к lamps() из city.ts. */
+vec3 lampColor(float road, vec2 at){
+  if (at.y > ${SOUTH.toFixed(1)}) return at.x > 0.0 ? ${lampOf('kazimierz')} : ${lampOf('podgorze')};
+  if (at.x > ${EAST.toFixed(1)}) return ${lampOf('huta')};
   float h = hash11(road*7.13 + 3.7);
   return h < .55 ? vec3(1.0,.50,.18) : h < .80 ? vec3(.22,.72,1.0) : vec3(1.0,.20,.62);
 }
@@ -136,8 +142,10 @@ void main(){
     vec2 q = mod(p, 28.0) - 14.0;
     float dz = (ag.x-8.4)*(ag.x-8.4) + q.y*q.y, dx = (ag.y-8.4)*(ag.y-8.4) + q.x*q.x;
     float pl = 1.0 - plaza*step(mx, 60.0);
-    light += lampColor(roadId.x)*2.3*exp(-dz/46.0)*pl;
-    light += lampColor(roadId.y + 20.0)*2.3*exp(-dx/46.0)*pl;
+    // Район берём у самих фонарей по обе стороны улицы: на границе цвета смешиваются у осевой, без шва.
+    vec2 c0 = roadId*84.0, at = p - q, side = smoothstep(-4.0, 4.0, g);
+    light += mix(lampColor(roadId.x, vec2(c0.x - 11.0, at.y)), lampColor(roadId.x, vec2(c0.x + 11.0, at.y)), side.x)*2.3*exp(-dz/46.0)*pl;
+    light += mix(lampColor(roadId.y + 20.0, vec2(at.x, c0.y - 11.0)), lampColor(roadId.y + 20.0, vec2(at.x, c0.y + 11.0)), side.y)*2.3*exp(-dx/46.0)*pl;
     if (plaza > .5) light += vec3(1.0,.45,.14)*1.5*exp(-abs(abs(p.x)-12.0)*.16)*step(abs(p.y),46.0);
   }
   // Фара PCAT: два пятна, как кошачьи глаза.

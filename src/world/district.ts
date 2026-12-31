@@ -8,7 +8,7 @@ export interface District {
   color: string;
   /** Цвета неона на домах. */
   neon: readonly string[];
-  /** Фонари: null — цвет зависит от улицы. Те же числа стоят в шейдере асфальта. */
+  /** Фонари: null — цвет зависит от улицы. Отсюда же их берёт шейдер асфальта. */
   lamp: readonly [number, number, number] | null;
   /** Дома на мини-карте. */
   map: string;

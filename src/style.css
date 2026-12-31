@@ -257,7 +257,7 @@ button.paint:disabled i { opacity: 0.45; }
 
 @keyframes beat { to { transform: scale(1.09); } }
 @keyframes add { 0% { opacity: 0; transform: translateY(12px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
-@keyframes pop { 0% { opacity: 0; transform: scale(1.7); } 14% { opacity: 1; transform: scale(1); } 74% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(1.7); } 14% { opacity: 1; transform: scale(1); } 74% { opacity: 1; } 100% { opacity: 0; transform: translateY(var(--rise, -22px)); } }
 @media (max-width: 900px), (max-height: 620px) {
   #bill { width: 270px; } .speed b { font-size: 60px; } #map { width: 150px; height: 150px; } .clock b { font-size: 46px; }
   h1 { font-size: 64px; } .keys { display: none; } #boost, #vision .bar { width: 180px; }
@@ -318,7 +318,7 @@ body.touch #eye kbd { display: none; }
   .speed b, body.touch .speed b { font-size: 42px; }
   #pop { top: 31%; } #pop .big { font-size: 32px; } #pop .mid { font-size: 20px; } #pop .small { font-size: 15px; }
   /* Пальцами: события коротко под часами, дорога и кот остаются открытыми. */
-  body.touch #pop { top: 60px; } body.touch #pop .big { font-size: 22px; } body.touch #pop .mid { font-size: 16px; } body.touch #pop .small { font-size: 13px; } body.touch #pop div:nth-last-child(n + 3) { display: none; }
+  body.touch #pop { top: 60px; --rise: -8px; } body.touch #pop .big { font-size: 22px; } body.touch #pop .mid { font-size: 16px; } body.touch #pop .small { font-size: 13px; } body.touch #pop div:nth-last-child(n + 3) { display: none; }
   #hint { font-size: 14px; padding: 7px 13px; } #ask { font-size: 16px; }
   /* Подсказка-кнопка и советы справа под накладной: дорогу по центру не закрываем. */
   body.touch #ask { left: auto; right: var(--r); transform: none; bottom: calc(var(--b) + 150px); padding: 12px 18px 13px; font-size: 15px; }
@@ -351,7 +351,7 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
   #map, body.touch #map { width: 76px; height: 76px; } body.touch #map { top: 36px; }
   #heat, body.touch #heat { left: calc(var(--l) + 8px); top: 97px; gap: 5px; } #heat i { width: 10px; height: 10px; } #heat span { display: none; }
   .speed b, body.touch .speed b { font-size: 27px; } .speed > .cap { font-size: 11px; margin-left: 3px; } body.touch .speed { bottom: 7px; } body.touch #boost, body.touch #vision .bar { width: 116px; } body.touch #boost { margin: 2px auto 3px; gap: 2px; } body.touch #boost i { height: 7px; } body.touch #vision .bar { height: 3px; }
-  body.touch #pop { top: 42px; } body.touch #pop .big { font-size: 17px; } body.touch #pop .mid { font-size: 13px; } body.touch #pop .small { font-size: 11px; }
+  body.touch #pop { top: 42px; --rise: -3px; } body.touch #pop .big { font-size: 17px; } body.touch #pop .mid { font-size: 13px; } body.touch #pop .small { font-size: 11px; }
   #tags div { font-size: 11px; padding: 2px 6px 3px; border-bottom-width: 2px; }
   body.touch #hint { top: 82px; width: 178px; font-size: 11px; line-height: 1.2; padding: 4px 7px 5px; }
   body.touch #lesson { top: 68px; width: 178px; padding: 6px 8px 7px; } body.touch #lesson p { margin-top: 5px; } body.touch #lesson b { font-size: 12px; line-height: 1.18; } #lesson-pips i { height: 3px; }
