@@ -1,3 +1,4 @@
+import { ADULT } from '../config';
 import { type Lang, LANGS } from '../i18n';
 import { type Look, STOCK } from '../player/looks';
 
@@ -60,6 +61,8 @@ function read(): Save {
     const s = { ...fresh(), sound: localStorage.getItem('cybercat.muted') === '1' ? 'off' : 'on', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as Save;
     // Незнакомое значение настройки — значит, по умолчанию.
     for (const k of Object.keys(SETTINGS) as Setting[]) if (!(SETTINGS[k] as readonly string[]).includes(s[k])) Object.assign(s, { [k]: fresh()[k] });
+    // Мат включали раньше, а теперь он закрыт: возвращаем мягкие реплики.
+    if (!ADULT) s.talk = 'mild';
     s.best = Math.max(s.best, Number(localStorage.getItem('cybercat.best') ?? 0));
     return s;
   } catch {

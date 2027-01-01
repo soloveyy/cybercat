@@ -55,7 +55,8 @@ know that one, and you can switch in the settings at any moment, even in the mid
   for everyone.
 - **Twelve stray cats** to find and tame. Two of them ride along and help, each in its own way.
 - **A living street**: trams, barges, traffic jams, crashes, and passers-by who grumble at you in Polish, or in Ukrainian if
-  you play in Ukrainian. The grumbling is text only and family-friendly. Uncensored street talk for adults is off by default and sits in the settings.
+  you play in Ukrainian. The grumbling is text only and family-friendly. The uncensored option for adults is
+  visible in the settings but switched off for now.
 - **Falls that hurt**: hit something hard and the cat flies off the scooter, and the parcel suffers.
 - **Replays** of the best moments of a shift, and a photo mode with six filters.
 

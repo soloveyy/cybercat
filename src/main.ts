@@ -1,6 +1,6 @@
 import './style.css';
 import * as THREE from 'three';
-import { HEX, PITCH, col } from './config';
+import { ADULT, HEX, PITCH, col } from './config';
 import { Sound } from './core/audio';
 import { Input } from './core/input';
 import { Touch } from './core/touch';
@@ -655,6 +655,7 @@ async function boot() {
     const all = SETTINGS[k].map((v: (typeof save)[K]) => {
       const b = document.createElement('button');
       if (k === 'lang') b.lang = v;
+      b.disabled = v === 'raw' && !ADULT;
       b.onclick = () => (sound.play('ui'), pick(v));
       return [v, b] as const;
     });

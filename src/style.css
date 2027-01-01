@@ -107,6 +107,7 @@ kbd { font: 600 13px 'Tektur Variable', sans-serif; padding: 3px 8px; border: 1p
 .chips button { margin: 0; padding: 7px 13px 8px; font-size: 15px; font-weight: 700; clip-path: none; background: rgba(255, 233, 214, 0.13); color: var(--paper); }
 .chips button:hover { background: rgba(255, 233, 214, 0.26); transform: none; }
 .chips button[aria-pressed='true'] { background: var(--cyan); color: var(--ink); }
+.chips button:disabled, .chips button:disabled:hover { background: rgba(255, 233, 214, 0.05); color: #82776e; }
 .dials { display: flex; gap: 22px; }
 .dials label { flex: 1; font-size: 14px; }
 .dials input { display: block; width: 100%; margin-top: 6px; accent-color: var(--ember); }

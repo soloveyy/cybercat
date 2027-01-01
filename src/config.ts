@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+/** Можно ли включить реплики 18+. Пока нет: кнопка в настройках видна, но не нажимается. */
+export const ADULT: boolean = false;
+
 /** Сетка города: дороги проходят по x и z, кратным PITCH. 1 единица = 1 метр. */
 export const PITCH = 84;
 export const HALF_ROAD = 10;
