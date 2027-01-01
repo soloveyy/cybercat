@@ -2,7 +2,7 @@ import { STATIONS, type StationId } from '../core/stations';
 import { damp } from '../core/util';
 import type { ZoneId } from '../world/district';
 import type { Game } from './ctx';
-import { persist, save } from './save';
+import { SETTINGS, type Save, persist, save } from './save';
 
 export type DjEvent =
   | 'start' | 'trick' | 'drift' | 'near' | 'fall' | 'late' | 'cold' | 'fast' | 'purr' | 'chase' | 'clear' | 'bikes' | 'busted' | 'boss' | 'win' | 'race' | 'last' | 'cat'
@@ -49,8 +49,8 @@ const SAY: Record<DjEvent, string[]> = {
 const LOUD: Partial<Record<DjEvent, number>> = { start: 2, chase: 1, bikes: 2, busted: 2, boss: 3, win: 3, race: 1, cat: 1, trial: 2, fall: 1 };
 const CHANCE: Partial<Record<DjEvent, number>> = { fall: 0.55, fast: 0.45, drift: 0.4, near: 0.6, clear: 0.5, late: 0.7, swear: 0.5, night: 0.25, trick: 0.6 };
 
-export type RadioMode = 'auto' | ZoneId | 'off';
-const ORDER: RadioMode[] = ['auto', 'old', 'kazimierz', 'podgorze', 'huta', 'off'];
+/** Как режим радио называется в настройках. */
+export const radioName = (m: Save['radio']) => (m === 'auto' ? 'Auto' : m === 'off' ? 'Off' : STATIONS[m].name);
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 /** Радио: у каждого района своя станция, в погоне музыка ускоряется, ведущий комментирует поездку. */
@@ -72,11 +72,12 @@ export class Radio {
     this.shut();
   }
   get label() {
-    return `Radio: ${save.radio === 'auto' ? 'Auto' : save.radio === 'off' ? 'Off' : STATIONS[save.radio].name}`;
+    return `Radio: ${radioName(save.radio)}`;
   }
   /** Следующая станция по кругу. */
   next() {
-    save.radio = ORDER[(ORDER.indexOf(save.radio) + 1) % ORDER.length];
+    const all = SETTINGS.radio;
+    save.radio = all[(all.indexOf(save.radio) + 1) % all.length];
     persist();
   }
   private shut() {

@@ -11,7 +11,7 @@ const WIDE: [string, string][] = [
   ['HOTEL WAWEL', 'KAPSUŁY'], ['ZAPIEKANKI', 'GORĄCE'], ['SMOK ENERGY', '竜エネルギー'], ['CYBER LOMBARD', 'SKUP CZĘŚCI'],
   ['KLUB PIWNICA', 'UNDERGROUND'], ['PLANTY NET', 'SIEĆ MIEJSKA'], ['NAPRAWA', 'OCZU I ŁAP'], ['MIAU MARKET', '猫市場'],
 ];
-const TALL = ['未来は猫', 'ラーメン', 'KRAKÓW', 'HOTEL', '配達中', 'KAWA', 'PIWO', '猫の街', 'NEON', 'SMOK', '夜市', 'KINO', '電脳', 'TAXI', '薬局', 'KLUB'];
+const TALL = ['未来は猫', 'ラーメン', 'KRAKÓW', 'HOTEL', '配達中', 'KAWA', 'LODY', '猫の街', 'NEON', 'SMOK', '夜市', 'KINO', '電脳', 'TAXI', '薬局', 'KLUB'];
 
 /** Цвета вывесок по номерам: у районов свои палитры. */
 const WIDE_C = [HEX.magenta, HEX.cyan, HEX.ember, '#8dff1f', '#FF2D55', HEX.amber, HEX.amber, '#19FFB2', HEX.cyan, HEX.ember, '#ffb21f', '#FF2D55', '#ff4fa0', '#3a9bff', '#ff7a1e', '#19FFB2'];

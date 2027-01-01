@@ -26,15 +26,29 @@ export interface Save {
   gfx: 'auto' | 'high' | 'light';
   /** auto — станция района, по которому едешь. */
   radio: 'auto' | 'old' | 'huta' | 'kazimierz' | 'podgorze' | 'off';
+  sound: 'on' | 'off';
+  /** Реплики улицы: мягкие или с настоящим матом (18+). */
+  talk: 'mild' | 'raw';
   /** Счётчики общего прогресса. */
   ledger?: Ledger;
 }
 const KEY = 'cybercat.save';
-const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], look: { ...STOCK, stickers: [] }, cats: [], story: { step: 0, flags: {} }, races: {}, trials: {}, medals: {}, taught: false, name: '', gfx: 'auto', radio: 'auto' });
+const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], look: { ...STOCK, stickers: [] }, cats: [], story: { step: 0, flags: {} }, races: {}, trials: {}, medals: {}, taught: false, name: '', gfx: 'auto', radio: 'auto', sound: 'on', talk: 'mild' });
+type Setting = 'gfx' | 'radio' | 'sound' | 'talk';
+/** Настройки этого устройства и их допустимые значения. */
+export const SETTINGS: { [K in Setting]: readonly Save[K][] } = {
+  gfx: ['auto', 'high', 'light'],
+  radio: ['auto', 'old', 'kazimierz', 'podgorze', 'huta', 'off'],
+  sound: ['on', 'off'],
+  talk: ['mild', 'raw'],
+};
 
 function read(): Save {
   try {
-    const s = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as Save;
+    // Раньше звук хранился отдельно.
+    const s = { ...fresh(), sound: localStorage.getItem('cybercat.muted') === '1' ? 'off' : 'on', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as Save;
+    // Незнакомое значение настройки — значит, по умолчанию.
+    for (const k of Object.keys(SETTINGS) as Setting[]) if (!(SETTINGS[k] as readonly string[]).includes(s[k])) Object.assign(s, { [k]: fresh()[k] });
     s.best = Math.max(s.best, Number(localStorage.getItem('cybercat.best') ?? 0));
     return s;
   } catch {
@@ -85,7 +99,7 @@ export function persist() {
   watcher?.();
 }
 
-/** Что уходит на другие устройства. Графика и радио у каждого свои. */
+/** Что уходит на другие устройства. Настройки (SETTINGS) у каждого свои. */
 export type Shared = Pick<Save, 'best' | 'shifts' | 'levels' | 'paint' | 'owned' | 'look' | 'cats' | 'crew' | 'story' | 'races' | 'trials' | 'medals' | 'taught' | 'name'> & { v: 1; parts: Ledger['parts']; worn: number };
 export function shared(): Shared {
   tally();

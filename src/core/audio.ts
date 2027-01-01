@@ -15,13 +15,7 @@ export class Sound {
   private duck!: BiquadFilterNode;
   private step = 0;
   private next = 0;
-  muted = (() => {
-    try {
-      return localStorage.getItem('cybercat.muted') === '1';
-    } catch {
-      return false;
-    }
-  })();
+  private off = false;
 
   start() {
     if (this.ctx) return void this.ctx.resume();
@@ -76,13 +70,12 @@ export class Sound {
   wake() {
     if (this.ctx && this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
   }
-  toggle() {
-    this.muted = !this.muted;
-    try {
-      localStorage.setItem('cybercat.muted', this.muted ? '1' : '0');
-    } catch {
-      // Хранилище закрыто: просто не запомним.
-    }
+  get muted() {
+    return this.off;
+  }
+  /** Выключить или включить весь звук. Выбор хранится в настройках. */
+  set muted(v: boolean) {
+    this.off = v;
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
   }
 

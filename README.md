@@ -48,8 +48,8 @@ On a phone the game shows its own touch controls. Hold the phone sideways.
 - **Three rival gangs** to race, **four district trials** with medals, and a **daily run** with the same orders and weather
   for everyone.
 - **Twelve stray cats** to find and tame. Two of them ride along and help, each in its own way.
-- **A living street**: trams, barges, traffic jams, crashes, and passers-by who swear at you in Polish. The swearing is
-  text only, and it is real swearing.
+- **A living street**: trams, barges, traffic jams, crashes, and passers-by who grumble at you in Polish. The grumbling
+  is text only and family-friendly. Uncensored street talk for adults is off by default and sits in the settings.
 - **Falls that hurt**: hit something hard and the cat flies off the scooter, and the parcel suffers.
 - **Replays** of the best moments of a shift, and a photo mode with six filters.
 
@@ -67,7 +67,7 @@ are the cat's portraits. For the details, read [How CYBERCAT works](docs/how-it-
 
 | Path | What it does |
 |---|---|
-| `src/main.ts` | Runs the game: menu, shift, pause, garage, photo mode, replay and results |
+| `src/main.ts` | Runs the game: menu, settings, shift, pause, garage, photo mode, replay and results |
 | `src/config.ts` | City grid and colours |
 | `src/player/vehicle.ts` | Riding model: grip, drift, boost, jumps |
 | `src/player/pcat.ts`, `cat.ts` | The CE-86 scooter and the cat |

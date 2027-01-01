@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0B0E13" />
     <title>CYBERCAT: Direct Delivery, No Middlemen</title>
+    <meta name="description" content="An orange cyber cat delivers parcels on a neon scooter through night-time Neo-Kraków. Drift, jump off roofs, outsmart corporate drones and purr to your clients. Free 3D game, plays right in the browser on a computer or a phone." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CYBERCAT" />
+    <meta property="og:title" content="CYBERCAT: Direct Delivery, No Middlemen" />
+    <meta property="og:description" content="An orange cyber cat delivers parcels on a neon scooter through night-time Neo-Kraków. Drift, jump off roofs, outsmart corporate drones and purr to your clients. Free 3D game, plays right in the browser on a computer or a phone." />
+    <meta property="og:url" content="https://main.d3w2sfmd0lochi.amplifyapp.com/" />
+    <meta property="og:image" content="https://main.d3w2sfmd0lochi.amplifyapp.com/og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The orange cyber cat on a glowing scooter in a neon street" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi scooter through night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF6B1A' d='M4 3l7 6h10l7-6v15a12 11 0 0 1-24 0z'/%3E%3Ccircle cx='11' cy='17' r='2.2' fill='%230B0E13'/%3E%3Ccircle cx='21' cy='17' r='2.2' fill='%230B0E13'/%3E%3C/svg%3E" />
   </head>
@@ -67,7 +79,7 @@
         <h1>CYBER<br />CAT</h1>
         <p class="lead">Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.</p>
         <div class="row"><button id="start">Start shift</button><button id="to-daily" class="ghost">Daily run</button><button id="to-garage" class="ghost">Garage</button></div>
-        <div class="links"><button id="race-ghost" hidden>Race your ghost</button><button id="learn">Riding lesson</button><claude-share hidden><button>Share</button></claude-share></div>
+        <div class="links"><button id="race-ghost" hidden>Race your ghost</button><button id="learn">Riding lesson</button><button id="to-settings">Settings</button><claude-share hidden><button>Share</button></claude-share></div>
         <dl class="keys">
           <div><dt><kbd>WASD</kbd></dt><dd>ride</dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd>boost</dd></div>
@@ -118,7 +130,24 @@
     </div>
 
     <div id="pause" class="screen" hidden>
-      <div class="sheet"><h2>Paused</h2><div class="row"><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="quit" class="ghost">End shift</button></div><div class="row"><button id="gfx" class="ghost"></button><button id="to-radio" class="ghost"></button></div></div>
+      <div class="sheet"><h2>Paused</h2><div class="row"><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="pause-settings" class="ghost">Settings</button><button id="quit" class="ghost">End shift</button></div></div>
+    </div>
+
+    <div id="settings" class="screen" hidden>
+      <div class="sheet wide" id="set-list">
+        <h2>Settings</h2>
+        <div class="opt"><h3 id="set-gfx-cap">Graphics <small id="set-gfx-now"></small></h3><div class="chips" id="set-gfx" role="group" aria-labelledby="set-gfx-cap"></div></div>
+        <div class="opt"><h3 id="set-sound-cap">Sound</h3><div class="chips" id="set-sound" role="group" aria-labelledby="set-sound-cap"></div></div>
+        <div class="opt"><h3 id="set-radio-cap">Radio</h3><div class="chips" id="set-radio" role="group" aria-labelledby="set-radio-cap"></div></div>
+        <div class="opt"><h3 id="set-talk-cap">Street talk <small>what people shout</small></h3><div class="chips" id="set-talk" role="group" aria-labelledby="set-talk-cap"></div></div>
+        <button id="settings-back">Back</button>
+      </div>
+      <div class="sheet" id="set-adult" role="alertdialog" aria-labelledby="set-adult-cap" aria-describedby="set-adult-text" hidden>
+        <p class="stamp">Street talk</p>
+        <h2 id="set-adult-cap">Are you 18 or older?</h2>
+        <p class="lead" id="set-adult-text">Uncensored means real, strong Polish swearing. It is not for children. You can switch it back at any time.</p>
+        <div class="row"><button id="adult-no">Keep it mild</button><button id="adult-yes" class="ghost">I’m 18 or older</button></div>
+      </div>
     </div>
 
     <div id="over" class="screen" hidden>

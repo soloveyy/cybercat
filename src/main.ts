@@ -23,12 +23,12 @@ import { Guards } from './game/guards';
 import { Ghost } from './game/ghost';
 import { Hud } from './game/hud';
 import { LESSON_START, Lesson } from './game/lesson';
-import { Radio } from './game/radio';
+import { Radio, radioName } from './game/radio';
 import { Photo } from './game/photo';
 import { Replay, type Shot } from './game/replay';
 import { Rivals } from './game/rivals';
 import { type Offer, Orders, type Result } from './game/orders';
-import { persist, save } from './game/save';
+import { SETTINGS, persist, save } from './game/save';
 import { STRAYS, Strays } from './game/strays';
 import { Story } from './game/story';
 import { Vision } from './game/vision';
@@ -55,7 +55,7 @@ import { Weather } from './world/weather';
 
 /** free — обычная смена, ghost — против своего рекорда, daily — общий заезд дня. */
 type Mode = 'free' | 'ghost' | 'daily';
-type State = 'ending' | 'menu' | 'garage' | 'daily' | 'talk' | 'photo' | 'replay' | 'play' | 'pause' | 'over';
+type State = 'ending' | 'menu' | 'settings' | 'garage' | 'daily' | 'talk' | 'photo' | 'replay' | 'play' | 'pause' | 'over';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const SHIFT = 60;
 
@@ -443,7 +443,9 @@ async function boot() {
     traffic.share = 1;
     replay.reset();
   }
-  let syncLook = () => {};
+  let syncLook = () => {}, settingsFrom: 'menu' | 'pause' = 'menu';
+  /** Смена стоит на паузе: сама пауза или настройки, открытые из неё. */
+  const halted = () => state === 'pause' || (state === 'settings' && settingsFrom === 'pause');
   const show = (s: State) => {
     state = s;
     input.capture = s === 'ending' || s === 'play' || s === 'talk' || s === 'photo' || s === 'replay';
@@ -451,6 +453,7 @@ async function boot() {
     $('garage').hidden = s !== 'garage';
     $('daily').hidden = s !== 'daily';
     $('pause').hidden = s !== 'pause';
+    $('settings').hidden = s !== 'settings';
     $('over').hidden = s !== 'over';
     $('photo').hidden = s !== 'photo';
     $('film').hidden = s !== 'replay';
@@ -554,7 +557,7 @@ async function boot() {
     bestText();
   }
   const sync = new Sync();
-  sync.idle = () => state === 'menu' || state === 'over' || state === 'garage' || state === 'daily';
+  sync.idle = () => state === 'menu' || (state === 'settings' && settingsFrom === 'menu') || state === 'over' || state === 'garage' || state === 'daily';
   sync.onChange = () => {
     garage.apply();
     crew.apply();
@@ -613,26 +616,67 @@ async function boot() {
   $('tall').onclick = () => document.body.classList.add('tall');
   upright.addEventListener('change', () => upright.matches && touch.on && state === 'play' && show('pause'));
 
+  /** Настройки открываются из меню и из паузы и возвращают туда же. Смена в это время стоит. */
+  const openSettings = () => {
+    settingsFrom = state === 'pause' ? 'pause' : 'menu';
+    adult(false);
+    applySettings();
+    show('settings');
+  };
+  /** Назад: сначала закрывается вопрос про возраст, потом сам экран. */
+  const closeSettings = () => ($('set-adult').hidden ? show(settingsFrom) : adult(false));
+  /** Вопрос перед матом вместо списка настроек. */
+  const adult = (ask: boolean) => {
+    const was = !$('set-adult').hidden;
+    $('set-adult').hidden = !ask;
+    $('set-list').hidden = ask;
+    $('settings').scrollTop = 0;
+    if (ask) $('adult-no').focus();
+    else if (was) $('set-talk').querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+  };
+  const setTalk = (v: typeof save.talk) => {
+    save.talk = v;
+    persist();
+    talk.hush();
+    applySettings();
+    adult(false);
+  };
+  /** Ряд кнопок одной настройки. */
+  const choice = <K extends keyof typeof SETTINGS>(k: K, name: (v: (typeof save)[K]) => string, pick: (v: (typeof save)[K]) => void) => {
+    const all = SETTINGS[k].map((v: (typeof save)[K]) => {
+      const b = document.createElement('button');
+      b.textContent = name(v);
+      b.onclick = () => (sound.play('ui'), pick(v));
+      return [v, b] as const;
+    });
+    $(`set-${k}`).replaceChildren(...all.map(([, b]) => b));
+    return () => all.forEach(([v, b]) => b.setAttribute('aria-pressed', String(save[k] === v)));
+  };
+  const rows = [
+    choice('gfx', (v) => ({ auto: 'Auto', high: 'High', light: 'Light' })[v], (v) => ((save.gfx = v), persist(), applyGfx())),
+    choice('sound', (v) => ({ on: 'On', off: 'Off' })[v], (v) => ((save.sound = v), persist(), applySound())),
+    choice('radio', radioName, (v) => ((save.radio = v), persist(), applySettings())),
+    choice('talk', (v) => ({ mild: 'Mild', raw: 'Uncensored 18+' })[v], (v) => (v === 'raw' && save.talk !== 'raw' ? adult(true) : setTalk(v))),
+  ];
+  const applySettings = () => rows.forEach((f) => f());
+  const applySound = () => ((sound.muted = save.sound === 'off'), applySettings());
+  $('to-settings').onclick = $('pause-settings').onclick = openSettings;
+  $('settings-back').onclick = closeSettings;
+  $('adult-no').onclick = () => adult(false);
+  $('adult-yes').onclick = () => setTalk('raw');
+
   /** Графика: сама, полная или лёгкая. */
   const applyGfx = (slow = false) => {
     const light = save.gfx === 'light' || (save.gfx === 'auto' && (touch.on || slow));
     if (pipe.quality !== (light ? 'light' : 'high')) pipe.quality = light ? 'light' : 'high';
     people.crowd(light ? 0.5 : 1);
-    $('gfx').textContent = `Graphics: ${save.gfx === 'auto' ? `Auto (${pipe.quality})` : pipe.quality}`;
+    $('set-gfx-now').textContent = save.gfx === 'auto' ? `now ${pipe.quality}` : '';
+    applySettings();
   };
   pipe.onSlow = () => save.gfx === 'auto' && pipe.quality === 'high' && applyGfx(true);
-  $('gfx').onclick = () => {
-    save.gfx = ({ auto: 'high', high: 'light', light: 'auto' } as const)[save.gfx];
-    persist();
-    applyGfx();
-  };
   applyGfx();
+  applySound();
   touch.onChange = () => applyGfx();
-  const applyAudio = () => {
-    $('to-radio').textContent = radio.label;
-  };
-  $('to-radio').onclick = () => (radio.next(), applyAudio());
-  applyAudio();
 
   function nearMiss(dt: number) {
     nearT -= dt;
@@ -712,15 +756,16 @@ async function boot() {
 
   function step(real: number) {
     // Первые мгновения падения идут в замедлении.
-    const dt = state === 'photo' ? 0 : state === 'replay' ? real * replay.rate : state === 'play' && finale.on ? real * finale.rate * (tumble.active && tumble.t < 0.35 ? 0.3 : 1) : tumble.active && state !== 'pause' ? real * (tumble.t < 0.35 ? 0.3 : 1) : real;
+    const dt = state === 'photo' ? 0 : state === 'replay' ? real * replay.rate : state === 'play' && finale.on ? real * finale.rate * (tumble.active && tumble.t < 0.35 ? 0.3 : 1) : tumble.active && !halted() ? real * (tumble.t < 0.35 ? 0.3 : 1) : real;
     grace -= dt;
     time += dt;
     shared.uTime.value = time;
-    if (input.hit('KeyM')) sound.toggle(), applyAudio();
-    if (input.hit('KeyT') && (state === 'play' || state === 'pause')) radio.next(), applyAudio(), state === 'play' && hud.pop(radio.label, 'small', 'cyan');
+    if (input.hit('KeyM')) (save.sound = save.sound === 'on' ? 'off' : 'on'), persist(), applySound();
+    if (input.hit('KeyT') && (state === 'play' || state === 'pause' || state === 'settings')) radio.next(), applySettings(), state === 'play' && hud.pop(radio.label, 'small', 'cyan');
     if (input.hit('Escape') || input.hit('KeyP')) {
       if (state === 'play') show('pause');
       else if (state === 'pause') show('play');
+      else if (state === 'settings') closeSettings();
       else if (state === 'garage' || state === 'daily') bestText(), show('menu');
       else if (state === 'photo') photo.onClose();
       else if (state === 'replay') endReplay();
@@ -729,7 +774,7 @@ async function boot() {
       else if (state === 'photo') photo.onClose();
     }
     if ((input.hit('Enter') || input.hit('Space')) && (state === 'menu' || state === 'over') && !(document.activeElement instanceof HTMLButtonElement)) startShift(state === 'over' && mode === 'daily' ? 'daily' : 'free');
-    const play = state === 'play', still = state === 'pause' || state === 'talk' || state === 'photo', frozen = still || state === 'replay';
+    const play = state === 'play', paused = halted(), still = paused || state === 'talk' || state === 'photo', frozen = still || state === 'replay';
     if (state === 'talk') orders.updateParcel(dt, car.pos);
     if (state === 'replay' && ((!replay.update(dt) || input.hit('Enter') || input.hit('Space')) && !replay.next())) endReplay();
     story.update(real, time);
@@ -874,7 +919,7 @@ async function boot() {
     trail.update(dt, v, right, clamp((car.speed - 9) / 26) * (car.drifting ? 1.2 : 0.75) + boostK * 0.7, boostK);
     fx.update(still ? 0 : dt, pipe.renderer.domElement.height * 0.9);
 
-    if (state === 'menu' || state === 'over' || state === 'garage' || state === 'daily' || state === 'talk') cinematic(dt);
+    if (state === 'menu' || (state === 'settings' && !paused) || state === 'over' || state === 'garage' || state === 'daily' || state === 'talk') cinematic(dt);
     else if (state === 'ending') finale.drift(dt), ending.update(real);
     else if (finale.phase === 'jump') finale.view(real);
     else if (state === 'photo') photo.update(real);
@@ -894,7 +939,7 @@ async function boot() {
     lu.uSpeed.value = play ? spd * spd : state === 'photo' ? photo.blur * 2.2 : film ? spd * spd * 0.3 : 0;
     lu.uBoost.value = state === 'photo' ? photo.blur * 0.5 : boostK;
     lu.uHit.value = state === 'photo' ? 0 : hit * 0.8;
-    lu.uNight.value = play || state === 'pause' || (state === 'photo' && photoFrom === 'play') ? vision.k : 0;
+    lu.uNight.value = play || paused || (state === 'photo' && photoFrom === 'play') ? vision.k : 0;
     lu.uScan.value = vision.scan;
 
     radio.update(real, zone, finale.on ? 0.8 : Math.max(guards.active ? 0.7 : 0, drones.chasing ? 0.5 + drones.heat * 0.12 : 0, rivals.active || trials.active ? 0.55 : 0, play && clock < 10 ? 0.5 : 0), finale.on, play);
@@ -938,7 +983,7 @@ async function boot() {
     rimB.position.set(p.x + c * 2.6 - s * 1.2, p.y + 2.0, p.z - s * 2.6 - c * 1.2);
     rimA.intensity = 20 * pulse;
     rimB.intensity = 20 * (1.4 - pulse * 0.6);
-    const m = state === 'play' || state === 'pause' || (state === 'photo' && photoFrom === 'play') ? -1 : 1;
+    const m = state === 'play' || halted() || (state === 'photo' && photoFrom === 'play') ? -1 : 1;
     key.position.set(p.x + s * 3 * m, p.y + 5, p.z + c * 3 * m);
     key.target.position.copy(p);
   }
