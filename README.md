@@ -4,6 +4,8 @@ A 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi 
 picks up parcels and gets them to the client before the shift clock runs out. Drift, boost, jump off roofs, hack
 corporate drones, race gangs and tame stray cats. Everything runs on the player's side: no server, no accounts, no keys.
 
+**[Play it in your browser](https://main.d3w2sfmd0lochi.amplifyapp.com/)** (on a computer or a phone)
+
 ![The cat overtakes a truck and weaves through neon streets](screenshots/ride.webp)
 
 To run it on your own computer you need [Node.js](https://nodejs.org) 22.12 or newer:
@@ -83,8 +85,8 @@ Comments in the code are in Russian.
 ## Publishing
 
 `npm run build` puts the finished game in `dist`, about 6 MB. Copy that folder to any web host; it works from any address,
-including a folder within a site. `npm run preview` shows the finished game on this computer first. `amplify.jsonc` holds
-the build settings for AWS Amplify.
+including a folder within a site. `npm run preview` shows the finished game on this computer first. The live game runs on
+AWS Amplify, which rebuilds it after every push to `main`.
 
 Progress is kept in the browser. The shared daily leaderboard and progress across devices only work where the game is
 opened as a Claude artifact; everywhere else the daily run keeps your own results on your device.
