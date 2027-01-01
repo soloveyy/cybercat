@@ -1,8 +1,16 @@
+import { Samples } from './samples';
 import { STATIONS, type Station, type StationId, type Synth } from './stations';
 import { clamp } from './util';
+import { Voice } from './voice';
 
-/** Весь звук синтезируется: мотор, шины, ветер, эффекты и радио. */
+/** Мотор, шины, ветер, почти все эффекты и музыка радио синтезируются. Голоса и несколько эффектов записаны. */
 export type SoundName = 'missile' | 'laser' | 'scan' | 'unscan' | 'grump' | 'purr' | 'meow' | 'hiss' | 'blip' | 'thunder' | 'gate' | 'beep' | 'siren' | 'wail' | 'bell' | 'horn' | 'lock' | 'emp' | 'hack' | 'hacked' | 'boom' | 'glass' | 'thud' | 'pickup' | 'deliver' | 'fail' | 'crash' | 'near' | 'turbo' | 'jump' | 'land' | 'tick' | 'honk' | 'ui';
+/** Записанные эффекты и их громкость. Пока файла нет, играет синтез. */
+const TAPES: Partial<Record<SoundName, number>> = { meow: 0.28, purr: 0.2, hiss: 0.25, glass: 1, crash: 1, thunder: 1 };
+/** Мурчание повторяется по кругу: длина петли и запас перед ней, как в scripts/effects.mjs. */
+const LOOP = 2.4, ROLL = 0.1;
+/** Громкость музыки: сама по себе и под голосом. */
+const MUSIC = 0.34, UNDER = 0.1;
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -16,6 +24,12 @@ export class Sound {
   private step = 0;
   private next = 0;
   private off = false;
+  private samples: Samples | null = null;
+  private tapes = new Map<SoundName, AudioBuffer>();
+  readonly voice = new Voice(
+    () => (this.ctx && this.samples && !this.off ? { ctx: this.ctx, samples: this.samples, out: this.master } : null),
+    (on) => this.ctx && this.music.gain.setTargetAtTime(on ? UNDER : MUSIC, this.ctx.currentTime, on ? 0.08 : 0.35),
+  );
 
   start() {
     if (this.ctx) return void this.ctx.resume();
@@ -30,7 +44,7 @@ export class Sound {
     this.duck.type = 'lowpass';
     this.duck.frequency.value = 900;
     this.music = c.createGain();
-    this.music.gain.value = 0.34;
+    this.music.gain.value = MUSIC;
     this.music.connect(this.duck).connect(this.master);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -66,6 +80,8 @@ export class Sound {
     this.skid = loop('bandpass', 1500, 1.4, 0)[0];
     [this.wind, this.windF] = loop('bandpass', 700, 0.5, 0);
     this.next = c.currentTime + 0.1;
+    this.samples = new Samples(c);
+    for (const k of Object.keys(TAPES) as SoundName[]) void this.samples.load(`fx/${k}.mp3`).then((b) => b && this.tapes.set(k, b));
   }
   wake() {
     if (this.ctx && this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
@@ -151,7 +167,6 @@ export class Sound {
     this.hiss(t, 0.16, 0.4, 'bandpass', 1900);
     for (let i = 0; i < 3; i++) this.tone('sine', 500 + Math.random() * 1800, 900 + Math.random() * 2400, t + i * 0.12, 0.02, 0.03, 0.12);
   }
-  /** Ведущий говорит: музыка уходит на второй план. */
   private synth: Synth = {
     tone: (type, f0, f1, t, a, peak, d, cut = 0) => this.tone(type, f0, f1, t, a, peak, d, this.music, cut),
     hiss: (t, peak, d, type, freq) => this.hiss(t, peak, d, type, freq, this.music),
@@ -172,11 +187,43 @@ export class Sound {
   private now() {
     return this.ctx && this.ctx.state === 'running' ? this.ctx.currentTime : -1;
   }
+  /** Записанный эффект. Высота чуть гуляет, чтобы подряд не звучало одно и то же. */
+  private tape(b: AudioBuffer, t: number, v: number) {
+    const s = this.ctx!.createBufferSource(), g = this.ctx!.createGain();
+    s.buffer = b;
+    s.playbackRate.value = 0.94 + Math.random() * 0.12;
+    g.gain.value = v;
+    s.connect(g).connect(this.master);
+    s.start(t);
+  }
+  private purring: { s: AudioBufferSourceNode; g: GainNode; end: number } | null = null;
+  /** Кот мурчит, пока эффект просят снова и снова: каждый вызов продлевает петлю ещё на мгновение. */
+  private rumble(b: AudioBuffer, t: number, p: number) {
+    let q = this.purring;
+    if (!q || t > q.end) {
+      const s = this.ctx!.createBufferSource(), g = this.ctx!.createGain();
+      s.buffer = b;
+      s.loop = true;
+      s.loopStart = ROLL;
+      s.loopEnd = ROLL + LOOP;
+      g.gain.value = 0;
+      s.connect(g).connect(this.master);
+      s.start(t, ROLL);
+      q = this.purring = { s, g, end: 0 };
+    }
+    q.s.playbackRate.value = 0.75 + p * 0.3;
+    q.g.gain.cancelScheduledValues(t);
+    q.g.gain.setTargetAtTime(TAPES.purr!, t, 0.05);
+    q.g.gain.setTargetAtTime(0, t + 0.12, 0.07);
+    q.s.stop(t + 0.7);
+    q.end = t + 0.6;
+  }
   onPlay: ((k: SoundName, p: number) => void) | null = null;
   play(k: SoundName, p = 1) {
     this.onPlay?.(k, p);
-    const t = this.now();
+    const t = this.now(), tape = this.tapes.get(k);
     if (t < 0) return;
+    if (tape) return k === 'purr' ? this.rumble(tape, t, p) : this.tape(tape, k === 'thunder' ? t + p : t, TAPES[k]! * (k === 'thunder' ? 1 : p));
     const seq = (n: number[], gap: number, v: number, d: number) => n.forEach((f, i) => (this.tone('square', f, f, t + i * gap, 0.004, v, d, this.master, 4200), this.tone('sine', f * 2, f * 2, t + i * gap, 0.004, v, d * 1.6)));
     if (k === 'pickup') seq([440, 659, 880], 0.07, 0.1, 0.16);
     if (k === 'deliver') seq([523, 659, 784, 1047, 1319], 0.075, 0.12, 0.24);

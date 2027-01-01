@@ -460,6 +460,9 @@ async function boot() {
     $('ending').hidden = s !== 'ending';
     $('touch').hidden = s !== 'play';
     $('quit').textContent = lesson.on ? 'Skip lesson' : 'End shift';
+    // На паузе голос замирает на полуслове, после смены замолкает.
+    if (s === 'play' || s === 'talk' || s === 'photo' || halted()) sound.voice.hold(s === 'photo' || halted());
+    else sound.voice.stop();
     if (s === 'replay') doorstep.group.visible = false;
     if (s !== 'play') input.clear();
     if (s === 'menu' || s === 'garage') syncLook();
@@ -612,7 +615,10 @@ async function boot() {
   addEventListener('blur', () => state === 'play' && !touch.on && show('pause'));
   // Телефон свернули или повернули вертикально: игра ждёт.
   const upright = matchMedia('(orientation: portrait) and (max-width: 600px)');
-  document.addEventListener('visibilitychange', () => document.hidden && state === 'play' && show('pause'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'play') show('pause');
+    if (state === 'talk') sound.voice.hold(document.hidden);
+  });
   $('tall').onclick = () => document.body.classList.add('tall');
   upright.addEventListener('change', () => upright.matches && touch.on && state === 'play' && show('pause'));
 
@@ -728,8 +734,8 @@ async function boot() {
       hud.pop(r.mood === 'calm' ? 'Purr accepted' : r.ratio > 0.5 ? 'Lightning fast' : r.ratio > 0.22 ? 'Delivered' : r.ratio > 0 ? 'Just in time' : 'Late, but delivered', 'big', r.mood === 'calm' ? 'magenta' : 'orange');
       hud.pop(r.mood === 'calm' ? `${sum}, streak saved` : `${sum}, ${r.tip} in tips`, 'mid', 'cyan');
       if (r.mood === 'calm') replay.mark('purr', 'Purr diplomacy', 85);
-      if (r.mood === 'calm') radio.on('purr');
-      else if (r.ratio > 0.5) radio.on('fast');
+      // После сюжетного заказа сразу начнётся разговор, ведущий уступает.
+      if (r.offer.story === undefined) r.mood === 'calm' ? radio.on('purr') : r.ratio > 0.5 && radio.on('fast');
       hud.hint(orders.done === 1 ? 'Hold Space in a turn to drift. Drifting charges your Shift boost' : '');
       hud.face('happy', 2.6);
       happyT = 2.4;

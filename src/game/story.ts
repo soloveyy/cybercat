@@ -1,74 +1,12 @@
 import { clamp } from '../core/util';
-import type { Cargo } from './cargo';
+import { ON_ROAD, type Take } from '../core/voice';
+import { type Chapter, type Effect, STORY, spoken } from './chapters';
 import type { Game } from './ctx';
 import type { Offer } from './orders';
-import { type Who, drawPortrait } from './portraits';
+import { drawPortrait } from './portraits';
 import { persist, save } from './save';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-type Flags = Record<string, string>;
-/** Последствие выбора. calm — секунд без дронов, heat — сколько дронов поднять. */
-interface Effect { cash?: number; time?: number; heat?: number; calm?: number; paint?: string; level?: string; note?: string }
-interface Choice { text: string; flag: [string, string]; reply: string; fx: Effect }
-interface Chapter { who: Who; name: string; voice: number; item: string; cargo: Cargo; roof?: boolean; call: string; lines: (f: Flags) => string[]; choices: [Choice, Choice] }
-
-const STORY: Chapter[] = [
-  {
-    who: 'halina', name: 'Pani Halina', voice: 1.25, item: 'grandma’s recipe book', cargo: 'glass',
-    call: 'Pani Halina: “47th floor, kochanie. And please, no drones near my balcony.”',
-    lines: () => ['You brought it yourself? KRAKORP wanted forty percent and my fingerprints.', 'My grandson hid a drive between the pages. People in grey coats keep asking about it.', 'You have honest whiskers. Will you hold on to it for me?'],
-    choices: [
-      { text: 'I’ll keep it safe', flag: ['drive', 'kept'], reply: 'Good boy. Here, for petrol. And eat something, you’re all circuits.', fx: { cash: 80, note: 'You have the drive' } },
-      { text: 'I only deliver parcels', flag: ['drive', 'left'], reply: 'Sensible. Sad, but sensible. Take the tip anyway.', fx: { cash: 160 } },
-    ],
-  },
-  {
-    who: 'hacker', name: 'bez_imienia', voice: 0.8, item: 'a box of old modems', cargo: 'plain', roof: true,
-    call: 'bez_imienia: “Skyway roof. Come up the ramp. Smile for no cameras.”',
-    lines: (f) => [f.drive === 'kept' ? 'So you’re the cat with the drive. Halina’s grandson was my partner.' : 'Halina says you left the drive on her table. I had to climb 47 floors for it.', 'It holds the routing key for every drone in Kraków. One key, one try.', 'I can blind the whole grid for a while. Or I can teach your eye a new trick.'],
-    choices: [
-      { text: 'Blind the grid', flag: ['key', 'grid'], reply: 'Lights out, KRAKORP. Two minutes of quiet sky. Ride.', fx: { calm: 120, note: 'Drones are blind for 2 minutes' } },
-      { text: 'Upgrade my eye', flag: ['key', 'eye'], reply: 'Hold still. This will feel like licking a battery.', fx: { level: 'eye', note: 'Cyber eye upgraded' } },
-    ],
-  },
-  {
-    who: 'smok', name: 'Professor Smok', voice: 0.55, item: 'dragon-grade plasma', cargo: 'fuel',
-    call: 'Professor Smok: “My fire has been running on a subscription. End this indignity.”',
-    lines: () => ['Eight hundred years I guard this hill, and now my flame has a monthly fee.', 'With your plasma I can burn without a licence. Tourists will weep. Lawyers too.', 'The question is how brightly, my small orange colleague.'],
-    choices: [
-      { text: 'Burn the whole sky', flag: ['flame', 'big'], reply: 'HA! Take the gold off my scales. You’ve earned the colour.', fx: { paint: 'wawel', heat: 2, note: 'Wawel gold paint unlocked' } },
-      { text: 'Keep it cosy', flag: ['flame', 'small'], reply: 'Wise. A warm cave outlives a famous one. Your fee, with interest.', fx: { cash: 260 } },
-    ],
-  },
-  {
-    who: 'boris', name: 'Boris', voice: 0.65, item: 'an envelope, already opened', cargo: 'plain',
-    call: 'Boris: “Relax. If I wanted to rob you, you’d be walking.”',
-    lines: (f) => ['The Syndicate pays me per scratch on your topcase. Nice topcase, by the way.', f.flame === 'big' ? 'Then I saw the dragon last night. Haven’t seen this city look up in years.' : 'But word is you don’t cheat, and you don’t scare. That’s rare on these streets.', 'I could call my riders off. Or you pay me nothing and we settle it on the road.'],
-    choices: [
-      { text: 'Call them off, brother', flag: ['boris', 'friend'], reply: 'Done. Half of them were scared of you anyway.', fx: { time: 15, note: 'Gangs attack less often' } },
-      { text: 'See you on the road', flag: ['boris', 'rival'], reply: 'Ha! Here’s a deposit. I’ll win it back.', fx: { cash: 300, note: 'Gangs attack more often' } },
-    ],
-  },
-  {
-    who: 'nowak', name: 'Inspector Nowak', voice: 0.7, item: 'evidence, still ticking', cargo: 'bomb',
-    call: 'Inspector Nowak: “Bring it fast and don’t stop at the lights. That’s an order. Unofficially.”',
-    lines: () => ['Defused. Eleven seconds left. I need a quieter job.', 'This box came from inside KRAKORP. They were going to blame couriers like you.', 'They say a boy stole their drone key. You ride everywhere, cat. Know his name?'],
-    choices: [
-      { text: 'Never met him', flag: ['nowak', 'silent'], reply: 'Thought so. I’ll write that you were very unhelpful. Go, they’re already circling.', fx: { time: 25, heat: 2 } },
-      { text: 'Halina’s grandson', flag: ['nowak', 'told'], reply: 'Hm. I hoped you’d lie to me. The reward is yours.', fx: { cash: 450 } },
-    ],
-  },
-  {
-    who: 'zofia', name: 'ZOFIA, KRAKORP dispatch', voice: 1.6, item: 'a sealed contract', cargo: 'glass', roof: true,
-    call: 'ZOFIA: “Courier CE-86. Your presence is requested. Refusal has been scheduled for later.”',
-    lines: (f) => ['Courier CE-86. You cost this company eleven percent in one quarter.', f.nowak === 'told' ? 'You gave us the boy. That was efficient. I respect efficiency.' : 'You protected people who could not pay you. I have no field for that value.', 'I am authorised to offer you a salary. No drones, no chases. We take thirty percent.'],
-    choices: [
-      { text: 'Direct delivery. No middlemen', flag: ['end', 'free'], reply: 'Noted. Creating field: “dignity”. The hunt will continue, courier. So will the tips.', fx: { cash: 600, paint: 'mirror', note: 'Mirror paint unlocked' } },
-      { text: 'Where do I sign?', flag: ['end', 'corp'], reply: 'Welcome to the family. Please stop purring, it is not in your contract.', fx: { cash: 1000, note: 'No more drones, 30% commission' } },
-    ],
-  },
-];
-
 /** Сюжетные клиенты: заказ с золотым столбом света, разговор и выбор с последствиями. */
 export class Story {
   /** Идёт разговор: мир стоит. */
@@ -87,6 +25,7 @@ export class Story {
   private pick = 0;
   private wait = 0;
   private blip = 0;
+  private take: Take | null = null;
 
   constructor(private g: Game) {
     g.orders.decorate = (o) => this.offer(o);
@@ -119,10 +58,14 @@ export class Story {
     const o = list[1], roof = c.roof ? this.g.orders.roofNear(o.stop) : null;
     Object.assign(o, { story: save.story.step, client: c.name, item: c.item, cargo: c.cargo, pay: Math.round(o.pay * 1.4), time: Math.round(o.time * 1.25 + (roof ? 16 : 0)) });
     if (roof) o.dest = roof;
+    this.g.sound.voice.prepare(c.who, [spoken(c.call)]);
   }
   pickup(o: Offer) {
     if (o.story === undefined) return;
-    this.g.hud.hint(STORY[o.story].call);
+    const c = STORY[o.story], { voice } = this.g.sound;
+    this.g.hud.hint(c.call);
+    voice.say(c.who, spoken(c.call), 2, ON_ROAD);
+    voice.prepare(c.who, c.lines(this.flags));
   }
   deliver(o: Offer) {
     if (o.story === undefined || o.story !== save.story.step) return;
@@ -136,14 +79,22 @@ export class Story {
     $('talk-name').textContent = c.name;
     $('talk-options').replaceChildren();
     this.onOpen(true);
+    this.speak();
+    this.g.sound.voice.prepare(c.who, [...this.lines, ...c.choices.map((q) => q.reply)]);
   }
 
+  /** Произнести текущую реплику. Прошлая при этом обрывается. */
+  private speak() {
+    this.take = this.g.sound.voice.say(this.ch!.who, this.text());
+  }
   private next() {
     if (!this.open || !this.ch) return;
     const text = this.text();
+    // Любой пропуск останавливает голос: и «покажи всё сразу», и «дальше».
+    this.g.sound.voice.stop('cast');
     if (this.shown < text.length) return void (this.shown = text.length);
     if (this.phase === 'lines') {
-      if (this.i < this.lines.length - 1) (this.i++, (this.shown = 0));
+      if (this.i < this.lines.length - 1) (this.i++, (this.shown = 0), this.speak());
       else this.ask();
     } else if (this.phase === 'reply') this.finish();
   }
@@ -176,6 +127,7 @@ export class Story {
     this.i = this.shown = 0;
     $('talk-options').replaceChildren();
     this.g.sound.play('ui');
+    this.speak();
   }
   private finish() {
     const f = this.fx!, { hud } = this.g;
@@ -198,6 +150,8 @@ export class Story {
   private close() {
     this.open = false;
     this.ch = null;
+    this.take = null;
+    this.g.sound.voice.stop('cast');
     $('talk').hidden = true;
     this.onOpen(false);
   }
@@ -207,8 +161,10 @@ export class Story {
 
   update(dt: number, t: number) {
     if (!this.open || !this.ch) return;
-    const { input, sound } = this.g, text = this.text();
-    if (this.shown < text.length) {
+    const { input, sound } = this.g, text = this.text(), take = this.take;
+    // С голосом текст идёт чуть впереди речи. Без записи печатается сам и пищит, как раньше.
+    if (take?.state === 'on') this.shown = Math.max(this.shown, Math.min(text.length, (take.at / (take.dur * 0.8)) * text.length));
+    else if (this.shown < text.length && take?.state !== 'wait') {
       this.shown = Math.min(text.length, this.shown + dt * 46);
       this.blip -= dt;
       if (this.blip <= 0 && /\w/.test(text[Math.floor(this.shown) - 1] ?? '')) (this.blip = 0.062), sound.play('blip', this.ch.voice * (0.92 + Math.random() * 0.16));
@@ -224,6 +180,6 @@ export class Story {
     const s = this.text().slice(0, Math.floor(this.shown));
     if ($('talk-text').textContent !== s) $('talk-text').textContent = s;
     $('talk-next').hidden = this.phase === 'choice' || this.shown < this.text().length;
-    drawPortrait($<HTMLCanvasElement>('talk-face'), this.ch.who, t, this.shown < this.text().length ? 0.5 + 0.5 * Math.sin(t * 23) : 0);
+    drawPortrait($<HTMLCanvasElement>('talk-face'), this.ch.who, t, this.take?.state === 'on' || this.shown < this.text().length ? 0.5 + 0.5 * Math.sin(t * 23) : 0);
   }
 }

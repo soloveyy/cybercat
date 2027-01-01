@@ -1,7 +1,7 @@
 # How CYBERCAT works
 
-The whole game is a static page. When it opens, it builds the city, the scooter and the sounds from code, and then runs one
-loop: read the input, move the world, draw the picture.
+The whole game is a static page. When it opens, it builds the city, the scooter and most of the sounds from code, and then runs
+one loop: read the input, move the world, draw the picture.
 
 ## The city
 
@@ -40,9 +40,21 @@ motion, and then it is put back on the saddle.
 
 ## Sound
 
-There are no audio files. The engine, tyres, wind, bells and impacts are synthesised with Web Audio (`src/core/audio.ts`).
-Each district has a radio station written as notes in code, and the music gets busier during a chase
-(`src/core/stations.ts`). The boss has a station of its own.
+The engine, tyres, wind, bells and most effects are synthesised with Web Audio (`src/core/audio.ts`). Each district has a
+radio station written as notes in code, and the music gets busier during a chase (`src/core/stations.ts`). The boss has a
+station of its own.
+
+Two things are recorded, with ElevenLabs: the voices of DJ Midnight and the story characters, and six effects (meow, purr,
+hiss, glass, crash and thunder). The files are in `public/audio` and load during the ride, just before they are needed
+(`src/core/samples.ts`). If a file is missing, the game falls back to the synthesised sound, and dialogue to its typed text
+with blips.
+
+Only one voice speaks at a time (`src/core/voice.ts`). A character can cut DJ Midnight off, but he never interrupts anyone,
+himself included; the biggest news waits until he is free. The music gets quieter while someone speaks, a pause stops the
+voice in mid-word, and skipping a line silences it.
+
+The name of a recording is calculated from the words themselves (`src/core/voice-id.ts`). Change the text, and the old
+recording no longer matches it, so a voice can never say something other than what is on the screen.
 
 ## Ghosts, replays and the daily run
 

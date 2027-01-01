@@ -1,50 +1,11 @@
 import { STATIONS, type StationId } from '../core/stations';
 import { damp } from '../core/util';
+import { ON_ROAD, type Take } from '../core/voice';
 import type { ZoneId } from '../world/district';
 import type { Game } from './ctx';
+import { type DjEvent, SAY } from './radio-lines';
 import { SETTINGS, type Save, persist, save } from './save';
 
-export type DjEvent =
-  | 'start' | 'trick' | 'drift' | 'near' | 'fall' | 'late' | 'cold' | 'fast' | 'purr' | 'chase' | 'clear' | 'bikes' | 'busted' | 'boss' | 'win' | 'race' | 'last' | 'cat'
-  | 'jam' | 'storm' | 'fog' | 'night' | 'swear' | 'tram' | 'trial' | 'idle' | ZoneId;
-
-/** DJ Midnight ведёт все четыре станции. Реплики короткие: их читают на ходу. */
-const SAY: Record<DjEvent, string[]> = {
-  start: ['Midnight here. Neon on the roofs, a cat on the road. Let’s work.', 'Good evening, night shift. The orange scooter is out again.', 'This is Midnight. Keep the volume up and the parcels dry.'],
-  old: ['Hejnał FM. The bugler stops mid-note. Seven hundred years and nobody fixed it.', 'Old Town on the dial. Watch the taxis, they don’t watch you.'],
-  kazimierz: ['Piwnica Radio, from a cellar with one lamp and three clarinets.', 'Kazimierz. Narrow streets, wide sleeves, late breakfast.'],
-  podgorze: ['Kopiec FM. We put the antenna on the mound. The mound did not agree.', 'Podgórze. Look at the river, then look at the road again.'],
-  huta: ['Kombinat 1949. Yes, that sound is the music.', 'Nowa Huta. The furnace keeps time tonight.'],
-  trick: ['Someone just flipped a scooter over my antenna. Respect.', 'The cat is upside down. The cat is not upside down. Ten points.', 'Callers say a scooter was flying. Callers were sober.'],
-  drift: ['Hear those tyres? That’s art. Wet art.', 'That corner had paint on it. Had.', 'Sideways is also a direction, people.'],
-  near: ['Three taxis just filed the same complaint. Nice riding.', 'Between two cars there is always room for one cat.'],
-  fall: ['Ouch. We heard that in the studio.', 'Eight lives left. I’m counting.', 'The scooter is fine. The dignity is under inspection.'],
-  late: ['A client just called me about their soup. Hurry up, orange.', 'Somebody’s dinner is late. This next one is for them.'],
-  cold: ['A moment of silence for that order.', 'Cold pierogi. The saddest thing I’ve reported all week.'],
-  fast: ['Delivered before the kettle boiled. KRAKORP needs four hours for that.', 'That was fast. I haven’t even finished the jingle.'],
-  purr: ['Reports of loud purring. The client is crying, in a good way.', 'Half engine, half cat. Works every time.'],
-  chase: ['Drones over the roofs. If you’re orange, turn somewhere.', 'KRAKORP is in the air. Speeding this one up for you.'],
-  clear: ['Sky is clear. Breathe out.', 'And the drones have lost a cat. Again.'],
-  bikes: ['Black motorbikes on the street. Corporate plates. Take the alleys.', 'Security is out on two wheels. They hate stairs and cats.'],
-  busted: ['They got the cat. Fined and released, like all of us.', 'Caught. The fine goes to their Christmas party.'],
-  boss: ['Something huge is jamming us. Ride, cat, r—', 'Midnight to orange: it is the size of a tram. Look up.'],
-  win: ['It’s down. IT’S DOWN. I need a new microphone.'],
-  race: ['And the courier takes it! No cup, sorry. We sold the cup.', 'First place goes to the one with whiskers.'],
-  last: ['Last place. Still faster than corporate delivery.'],
-  cat: ['A stray has found a job tonight. Welcome to the night shift.', 'One more cat off the street. Well, on the street, but employed.'],
-  storm: ['Thunder. The drones hate it. I love it.', 'Storm over the city. Tall buildings, please take turns.'],
-  fog: ['Fog so thick I can’t see my own ratings.', 'Fog tonight. If you have a cyber eye, use it.'],
-  night: ['Going out to everyone who sees in the dark.'],
-  swear: ['Pedestrians report an orange blur. I can’t repeat the rest.', 'Our switchboard learned four new words. All of them about you.'],
-  jam: ['Crash downtown, the street is closed. For cars. I said for cars.', 'Two drivers, one lane, zero insurance. Take the detour.'],
-  tram: ['Trams have right of way. Trams also have forty tonnes.', 'Tram on the line. It does not steer, it does not brake, it does not care.'],
-  trial: ['New record on the wall! I’ll write it down if I find a pen.', 'Local legend status: pending. Paint status: yours.'],
-  idle: [
-    'Advert: KRAKORP Prime. Tomorrow, maybe. Triple the price, definitely.', 'Lost: one umbrella, neon pink. Found: eleven umbrellas, neon pink.', 'The river tram captain says hello. He says it to everyone, slowly.',
-    'Weather: wet. Tomorrow: wet, with a chance of wet.', 'If you see a white cat on the Rynek, bow. She keeps records.', 'Pani Halina on the 47th floor asks for salt. Just salt. Anyone?',
-    'You’re listening to Midnight on every frequency they forgot to buy.', 'Studio cat ate the playlist. We go on instinct now.', 'A tip from a caller: the alleys behind the market are dry. Drier.', 'Reminder: the bugler, the dragon and the trams all start at midnight.',
-  ],
-};
 /** Насколько важна реплика: важная перебивает паузу между репликами. */
 const LOUD: Partial<Record<DjEvent, number>> = { start: 2, chase: 1, bikes: 2, busted: 2, boss: 3, win: 3, race: 1, cat: 1, trial: 2, fall: 1 };
 const CHANCE: Partial<Record<DjEvent, number>> = { fall: 0.55, fast: 0.45, drift: 0.4, near: 0.6, clear: 0.5, late: 0.7, swear: 0.5, night: 0.25, trick: 0.6 };
@@ -61,6 +22,9 @@ export class Radio {
   private gap = 6;
   private idle = 40;
   private lineT = 0;
+  private take: Take | null = null;
+  /** Важная новость, которая ждёт, пока договорят. */
+  private later: { e: DjEvent; t: number } | null = null;
   private used = new Map<DjEvent, number[]>();
   private was = '';
 
@@ -69,6 +33,7 @@ export class Radio {
   reset() {
     this.gap = 0;
     this.idle = 34 + Math.random() * 20;
+    this.later = null;
     this.shut();
   }
   get label() {
@@ -82,14 +47,20 @@ export class Radio {
   }
   private shut() {
     this.lineT = 0;
+    this.take = null;
+    this.g.sound.voice.stop('dj');
     $('dj').classList.remove('on');
   }
 
-  /** Повод сказать пару слов. Ведущий не болтает без остановки и не повторяется подряд. */
+  /** Повод сказать пару слов. Ведущий не болтает без остановки, не повторяется подряд и не перебивает ни себя, ни персонажей. */
   on(e: DjEvent) {
     if (this.quiet || save.radio === 'off' || this.g.sound.muted) return;
-    const loud = LOUD[e] ?? 0;
-    if (loud < 3 && (this.lineT > 0 || this.gap > (loud === 2 ? 0 : loud ? 6 : 14))) return;
+    const loud = LOUD[e] ?? 0, { voice } = this.g.sound;
+    if (this.lineT > 0 || voice.busy) {
+      if (loud === 3) this.later = { e, t: 12 };
+      return;
+    }
+    if (loud < 3 && this.gap > [0, 6, 14][loud]) return;
     if (Math.random() > (CHANCE[e] ?? 1)) return;
     let bag = this.used.get(e) ?? [];
     if (!bag.length) bag = SAY[e].map((_, i) => i).sort(() => Math.random() - 0.5);
@@ -100,6 +71,7 @@ export class Radio {
     this.lineT = 2.2 + text.length * 0.062;
     $('dj-text').textContent = text;
     $('dj').classList.add('on');
+    this.take = voice.say('dj', text, 2.5, ON_ROAD);
   }
 
   /** zone — где кот, heat — накал, boss — корпорация глушит эфир. */
@@ -118,9 +90,21 @@ export class Radio {
         if (!first && live && id !== 'boss' && save.radio === 'auto') this.on(id);
       }
     }
+    if (!id && this.lineT > 0) this.shut();
     if (!live) return;
     this.gap -= dt;
+    // Подпись держится, пока ведущий говорит, и уходит вслед за голосом.
+    const said = this.take?.state;
+    if (said === 'cut') this.shut();
+    else if (said === 'on') this.lineT = Math.max(this.lineT, 0.7);
+    else if (said === 'end') (this.lineT = Math.min(this.lineT, 0.7)), (this.take = null);
     if (this.lineT > 0 && (this.lineT -= dt) <= 0) this.shut();
+    if (this.later && (this.later.t -= dt) <= 0) this.later = null;
+    if (this.later && this.lineT <= 0 && !sound.voice.busy) {
+      const { e } = this.later;
+      this.later = null;
+      this.on(e);
+    }
     if ((this.idle -= dt) <= 0) (this.idle = 50), !boss && this.on('idle');
   }
 }

@@ -45,6 +45,7 @@ On a phone the game shows its own touch controls. Hold the phone sideways.
 - **KRAKORP**, the corporation that wants a cut. Its drones hunt with searchlights and hit with EMP; its guards chase on
   bikes.
 - **A story with choices**, and a finale against OVERSEER 01, a drone the size of a bus, that ends in a jump across the Vistula.
+- **Voices**: DJ Midnight comments on your ride over the radio, and the six characters of the story speak their lines.
 - **Three rival gangs** to race, **four district trials** with medals, and a **daily run** with the same orders and weather
   for everyone.
 - **Twelve stray cats** to find and tame. Two of them ride along and help, each in its own way.
@@ -62,8 +63,9 @@ Money from deliveries goes into the garage: six upgrades, paint, body kits and s
 ## How it is made
 
 [Three.js](https://threejs.org), TypeScript and Vite, with [Rapier](https://rapier.rs) for collisions and falls. The city,
-the scooter, the cat, the sound effects and all the radio music are made by code when the game starts; the only image files
-are the cat's portraits. For the details, read [How CYBERCAT works](docs/how-it-works.md).
+the scooter, the cat, the engine, most sound effects and all the radio music are made by code when the game starts. The
+only ready-made files are the cat's portraits and the recordings in `public/audio`: the voices and six sound effects, made
+with [ElevenLabs](https://elevenlabs.io). For the details, read [How CYBERCAT works](docs/how-it-works.md).
 
 | Path | What it does |
 |---|---|
@@ -78,13 +80,31 @@ are the cat's portraits. For the details, read [How CYBERCAT works](docs/how-it-
 | `src/game/story.ts`, `finale.ts`, `ending.ts` | Story, boss fight and endings |
 | `src/game/daily.ts`, `ghost.ts`, `replay.ts` | Daily run, ghost rider and replays |
 | `src/core/audio.ts`, `stations.ts` | Engine, effects and five radio stations |
+| `src/core/voice.ts`, `samples.ts` | Voices, and loading of recorded sounds |
+| `src/game/radio-lines.ts`, `chapters.ts` | Everything DJ Midnight and the story characters say |
+| `scripts/` | Records voices and effects with ElevenLabs |
 | `src/render/` | Reflections, glow, camera and automatic resolution |
 
 Comments in the code are in Russian.
 
+### Recording the voices
+
+The game does not need a key: the recordings are already in the repository. After you change a line in `radio-lines.ts` or
+`chapters.ts`, record it again with your own ElevenLabs key, kept in an `.env` file outside the project. You also need
+`ffmpeg`.
+
+```bash
+ELEVENLABS_ENV=/path/to/.env npm run voices
+```
+
+Only new and changed lines are recorded. Add `-- --dry` to see the cost first, or `-- --check` to run speech recognition over
+the recordings and list the lines that sound different from the text. Until a line is recorded, the game shows its text and
+plays the old synthesised blips.
+
 ## Publishing
 
-`npm run build` puts the finished game in `dist`, about 6 MB. Copy that folder to any web host; it works from any address,
+`npm run build` puts the finished game in `dist`, about 10 MB; 4 MB of that are
+recordings, which load one by one as they are needed. Copy that folder to any web host; it works from any address,
 including a folder within a site. `npm run preview` shows the finished game on this computer first. The live game runs on
 AWS Amplify, which rebuilds it after every push to `main`.
 
