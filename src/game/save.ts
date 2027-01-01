@@ -29,6 +29,8 @@ export interface Save {
   /** auto — станция района, по которому едешь. */
   radio: 'auto' | 'old' | 'huta' | 'kazimierz' | 'podgorze' | 'off';
   sound: 'on' | 'off';
+  /** Чем рулить на телефоне: стрелки с педалями или джойстик. */
+  pad: 'buttons' | 'stick';
   /** Реплики улицы: мягкие или с настоящим матом (18+). */
   talk: 'mild' | 'raw';
   /** Счётчики общего прогресса. */
@@ -40,11 +42,12 @@ const native = (): Lang => {
   const l = navigator.language.slice(0, 2).toLowerCase();
   return l in LANGS ? (l as Lang) : 'en';
 };
-const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], look: { ...STOCK, stickers: [] }, cats: [], story: { step: 0, flags: {} }, races: {}, trials: {}, medals: {}, taught: false, name: '', lang: native(), gfx: 'auto', radio: 'auto', sound: 'on', talk: 'mild' });
-type Setting = 'lang' | 'gfx' | 'radio' | 'sound' | 'talk';
+const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], look: { ...STOCK, stickers: [] }, cats: [], story: { step: 0, flags: {} }, races: {}, trials: {}, medals: {}, taught: false, name: '', lang: native(), gfx: 'auto', radio: 'auto', sound: 'on', pad: 'buttons', talk: 'mild' });
+type Setting = 'lang' | 'pad' | 'gfx' | 'radio' | 'sound' | 'talk';
 /** Настройки этого устройства и их допустимые значения. */
 export const SETTINGS: { [K in Setting]: readonly Save[K][] } = {
   lang: ['en', 'pl', 'uk'],
+  pad: ['buttons', 'stick'],
   gfx: ['auto', 'high', 'light'],
   radio: ['auto', 'old', 'kazimierz', 'podgorze', 'huta', 'off'],
   sound: ['on', 'off'],

@@ -52,6 +52,11 @@ export class Vehicle {
     this.grounded = true;
   }
 
+  /** Скорость вдоль руля: меньше нуля — едем задом. */
+  get forward() {
+    return this.vel.x * Math.sin(this.heading) + this.vel.z * Math.cos(this.heading);
+  }
+
   /** Фиксированный шаг 1/120 с: на любой частоте экрана едет одинаково. */
   update(dt: number, c: Controls, near: Obstacle[]) {
     this.acc = Math.min(this.acc + dt, 0.1);
@@ -95,7 +100,9 @@ export class Vehicle {
       else if (!c.throttle && !this.boosting) vf -= Math.sign(vf) * Math.min(Math.abs(vf), (1.4 + 0.22 * v) * dt);
       if (vf > top) vf = damp(vf, top, 1.1, dt);
 
-      let turn = this.steer * Math.min(1, v / 5.5) * lerp(2.5, 1.42, clamp(v / VMAX, 0, 1));
+      // Упёрлись носом и газуем: скутер понемногу доворачивает на месте, иначе от стены можно только пятиться.
+      const pivot = !!c.throttle && !c.brake && v < 1.6;
+      let turn = this.steer * Math.max(pivot ? 0.34 : 0, Math.min(1, v / 5.5)) * lerp(2.5, 1.42, clamp(v / VMAX, 0, 1));
       if (this.drifting) {
         // В заносе скутер сам держит дугу, рулём её сужают или раскрывают.
         turn = (this.driftDir * 1.15 + this.steer * 1.05) * lerp(1.45, 1.12, clamp(v / VMAX, 0, 1));
@@ -104,7 +111,7 @@ export class Vehicle {
         this.driftPts += q * v * dt * 1.6;
         this.boost = Math.min(1, this.boost + dt * 0.26 * q * this.tune.drift);
       }
-      this.heading = wrapAngle(this.heading - turn * dt * Math.sign(vf || 1));
+      this.heading = wrapAngle(this.heading - turn * dt * (pivot ? 1 : Math.sign(vf || 1)));
       const grip = (this.drifting ? 1.9 : c.drift ? 5 : 9.5) * this.tune.grip;
       const before = Math.abs(vr);
       vr *= Math.exp(-grip * dt);

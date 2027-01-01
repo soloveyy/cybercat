@@ -21,7 +21,7 @@ Open the address it prints and choose **Start shift**. The first shift is a shor
 
 | Action | Keys |
 |---|---|
-| Ride and brake | W A S D or arrow keys |
+| Ride, brake, and back up when standing still | W A S D or arrow keys |
 | Boost | Shift |
 | Drift, and tricks in the air | Space |
 | Hack a drone | E |
@@ -34,7 +34,8 @@ Open the address it prints and choose **Start shift**. The first shift is a shor
 | Sound on or off | M |
 | Pause | Esc |
 
-On a phone the game shows its own touch controls. Hold the phone sideways.
+On a phone, hold it sideways: the arrows on the left steer, and Gas, Brake, Drift and Boost are on the right. Drift and
+Boost keep the gas on, so one thumb is enough for all of them. When the scooter stands still, Brake turns into Back. If you prefer a joystick, switch to it in the settings.
 
 The game speaks **English, Polish and Ukrainian**. It starts in the language of your browser, or in English if it does not
 know that one, and you can switch in the settings at any moment, even in the middle of a shift.

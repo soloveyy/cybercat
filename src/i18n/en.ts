@@ -1,7 +1,8 @@
 import { dj, ending, story } from './en-story';
 
 /** Совет, который на телефоне звучит иначе: там не клавиши, а кнопки со своими именами. */
-export interface Tip { readonly key: string; readonly touch: string }
+/** Совет про управление: клавиши, экранные кнопки и, если с джойстиком всё иначе, свои слова для него. */
+export interface Tip { readonly key: string; readonly touch: string; readonly stick?: string }
 
 const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const th = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
@@ -20,7 +21,7 @@ export const en = {
   /** Всё, что стоит прямо в index.html: data-t="ключ" — текст, data-aria и data-alt — подписи для читалок экрана. */
   page: {
     clock: 'Shift', earned: 'Earned', kmh: 'km/h', boost: 'Boost', vision: 'Night vision', pause: 'Pause',
-    padBoost: 'Boost', padDrift: 'Drift', padBrake: 'Brake', padNight: 'Night', padHack: 'Hack',
+    padGas: 'Gas', padLeft: 'Steer left', padRight: 'Steer right', padBoost: 'Boost', padDrift: 'Drift', padBrake: 'Brake', padBack: 'Back', padNight: 'Night', padHack: 'Hack',
     turn: 'Turn your phone sideways', turnWhy: 'The cat needs the whole road.', turnTall: 'Play upright',
     lead: 'Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.',
     start: 'Start shift', daily: 'Daily run', garage: 'Garage', ghost: 'Race your ghost', learn: 'Riding lesson', settings: 'Settings', share: 'Share',
@@ -29,7 +30,7 @@ export const en = {
     dailyLead: 'Same orders, same weather, same stock PCAT for everyone. Ride as often as you like, your best run counts.', dailyGo: 'Ride', dailyName: 'Your name on the board', back: 'Back',
     bank: 'Catcoins:', coins: 'catcoins', tabUp: 'Upgrades', tabLook: 'Looks', tabCats: 'Cats', paint: 'Paint', kit: 'Body kit', rims: 'Rims', light: 'Rim light and underglow', stickers: 'Topcase stickers',
     paused: 'Paused', resume: 'Resume', photo: 'Photo mode',
-    lang: 'Language', gfx: 'Graphics', sound: 'Sound', radio: 'Radio', talk: 'Street talk', talkWhat: 'what people shout',
+    lang: 'Language', pad: 'Controls', gfx: 'Graphics', sound: 'Sound', radio: 'Radio', talk: 'Street talk', talkWhat: 'what people shout',
     adult: 'Are you 18 or older?', adultText: 'Uncensored means real, strong Polish swearing. It is not for children. You can switch it back at any time.', adultNo: 'Keep it mild', adultYes: 'I’m 18 or older',
     highlights: 'Highlights', keepRiding: 'Keep riding', filmNext: 'Next', filmPhoto: 'Photo',
     filter: 'Filter', mood: 'Expression', zoom: 'Zoom', tilt: 'Tilt', speed: 'Speed', photoSave: 'Save photo',
@@ -43,7 +44,7 @@ export const en = {
   newBest: 'new best',
 
   set: {
-    gfx: { auto: 'Auto', high: 'High', light: 'Light' }, now: { high: 'now high', light: 'now light' }, sound: { on: 'On', off: 'Off' },
+    gfx: { auto: 'Auto', high: 'High', light: 'Light' }, now: { high: 'now high', light: 'now light' }, sound: { on: 'On', off: 'Off' }, pad: { buttons: 'Buttons', stick: 'Joystick' },
     radio: { auto: 'Auto', off: 'Off' }, station: (name: string) => `Radio: ${name}`, talk: { mild: 'Mild', raw: 'Uncensored 18+' },
   },
 
@@ -93,7 +94,7 @@ export const en = {
   },
   start: {
     daily: 'Daily run', ghost: 'Beat your ghost', free: 'Let’s roll', chase: (name: string, coins: string) => `Chase the ghost of ${name}: ${coins}`, same: 'Same city, weather and orders for everyone today',
-    record: (coins: string) => `Same orders, same weather. Your record is ${coins}`, follow: 'Follow the cyan arrows to the beam of light', hired: 'You’re hired', clock: 'The clock is running now. Every delivery adds seconds',
+    record: (coins: string) => `Same orders, same weather. Your record is ${coins}`, follow: { key: 'Follow the cyan arrows to the beam of light', touch: 'Arrows steer, Gas rides, Brake stops', stick: 'Left thumb rides and steers. Pull down to brake' }, hired: 'You’re hired', clock: 'The clock is running now. Every delivery adds seconds',
     skip: 'Skip lesson', quit: 'End shift',
   },
   over: {
@@ -118,7 +119,7 @@ export const en = {
   eye: { empty: 'Cyber eye is charging', found: (m: string) => `Shortcut found: −${m}`, already: 'Already on the shortest route', arrows: 'Orange arrows cut through alleys and squares' },
 
   tips: {
-    thumb: 'Left thumb rides and steers. Pull down to brake',
+    back: { key: 'Stuck? Hold S to back up, then steer away', touch: 'Stuck? Hold Back, then steer away', stick: 'Stuck? Pull your thumb down to back up' },
     hack: { key: 'Hold E to hack a drone with the cyber eye, or lose them in the alleys', touch: 'Hold Hack to drop a drone, or lose them in alleys' },
     calm: { key: 'Stop and hold Q: a good purr calms anyone. Leave and you get half pay', touch: 'Stop and hold the purr button to calm the client' },
     drift: { key: 'Hold Space in a turn to drift. Drifting charges your Shift boost', touch: 'Hold Drift in a turn: drifting charges boost' },
@@ -130,9 +131,9 @@ export const en = {
   },
   lesson: {
     steps: [
-      { key: 'Hold to ride', touch: 'Put your left thumb down to ride' }, { key: 'Steer along the cyan arrows into the light', touch: 'Slide your thumb to steer. Follow the cyan arrows' },
+      { key: 'Hold to ride', touch: 'Hold Gas to ride', stick: 'Put your left thumb down to ride' }, { key: 'Steer along the cyan arrows into the light', touch: 'Steer with the left buttons. Follow the cyan arrows', stick: 'Slide your thumb to steer. Follow the cyan arrows' },
       { key: 'Hold it as you turn the corner', touch: 'Hold Drift as you turn the corner' }, { key: 'That drift charged your boost. Hold to use it', touch: 'That drift charged your boost. Hold Boost' },
-      { key: 'Brake and stop in the pink light', touch: 'Pull your thumb down and stop in the pink light' }, { key: 'She waited all night. Stop next to her and hold to purr', touch: 'She waited all night. Stop and hold the purr button' },
+      { key: 'Brake and stop in the pink light', touch: 'Hold Brake and stop in the pink light', stick: 'Pull your thumb down and stop in the pink light' }, { key: 'She waited all night. Stop next to her and hold to purr', touch: 'She waited all night. Stop and hold the purr button' },
     ],
     follow: { key: 'Now follow the pink arrows to your client', touch: 'Follow the pink arrows to your client' },
   },

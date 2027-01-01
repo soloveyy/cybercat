@@ -13,7 +13,7 @@ export const pl: Dict = {
 
   page: {
     clock: 'Zmiana', earned: 'Zarobek', kmh: 'km/h', boost: 'Turbo', vision: 'Noktowizor', pause: 'Pauza',
-    padBoost: 'Turbo', padDrift: 'Drift', padBrake: 'Hamuj', padNight: 'Noc', padHack: 'Hakuj',
+    padGas: 'Gaz', padLeft: 'Skręć w lewo', padRight: 'Skręć w prawo', padBoost: 'Turbo', padDrift: 'Drift', padBrake: 'Hamuj', padBack: 'Cofaj', padNight: 'Noc', padHack: 'Hakuj',
     turn: 'Obróć telefon bokiem', turnWhy: 'Kot potrzebuje całej drogi.', turnTall: 'Graj w pionie',
     lead: 'Neo-Kraków po zmroku. Korporacje biorą za dostawę potrójnie. Kot przywozi prosto pod drzwi.',
     start: 'Zacznij zmianę', daily: 'Trasa dnia', garage: 'Garaż', ghost: 'Wyścig z duchem', learn: 'Lekcja jazdy', settings: 'Ustawienia', share: 'Udostępnij',
@@ -22,7 +22,7 @@ export const pl: Dict = {
     dailyLead: 'Te same zlecenia, ta sama pogoda i taki sam seryjny PCAT dla wszystkich. Jedź, ile razy chcesz, liczy się najlepszy przejazd.', dailyGo: 'Jedź', dailyName: 'Twoje imię w tabeli', back: 'Wróć',
     bank: 'Kotocoiny:', coins: 'kotocoiny', tabUp: 'Ulepszenia', tabLook: 'Wygląd', tabCats: 'Koty', paint: 'Lakier', kit: 'Owiewki', rims: 'Felgi', light: 'Światło felg i podwozia', stickers: 'Naklejki na kufer',
     paused: 'Pauza', resume: 'Jedź dalej', photo: 'Tryb foto',
-    lang: 'Język', gfx: 'Grafika', sound: 'Dźwięk', radio: 'Radio', talk: 'Głosy ulicy', talkWhat: 'co krzyczą ludzie',
+    lang: 'Język', pad: 'Sterowanie', gfx: 'Grafika', sound: 'Dźwięk', radio: 'Radio', talk: 'Głosy ulicy', talkWhat: 'co krzyczą ludzie',
     adult: 'Masz skończone 18 lat?', adultText: '„Bez cenzury” to prawdziwe, mocne polskie przekleństwa. Nie dla dzieci. Możesz to wyłączyć w każdej chwili.', adultNo: 'Zostaw łagodne', adultYes: 'Mam 18 lat',
     highlights: 'Najlepsze momenty', keepRiding: 'Jedź dalej', filmNext: 'Dalej', filmPhoto: 'Foto',
     filter: 'Filtr', mood: 'Mina', zoom: 'Zoom', tilt: 'Przechył', speed: 'Prędkość', photoSave: 'Zapisz zdjęcie',
@@ -36,7 +36,7 @@ export const pl: Dict = {
   newBest: 'nowy rekord',
 
   set: {
-    gfx: { auto: 'Auto', high: 'Wysoka', light: 'Lekka' }, now: { high: 'teraz wysoka', light: 'teraz lekka' }, sound: { on: 'Włączony', off: 'Wyłączony' },
+    gfx: { auto: 'Auto', high: 'Wysoka', light: 'Lekka' }, now: { high: 'teraz wysoka', light: 'teraz lekka' }, sound: { on: 'Włączony', off: 'Wyłączony' }, pad: { buttons: 'Przyciski', stick: 'Joystick' },
     radio: { auto: 'Auto', off: 'Wyłączone' }, station: (name) => `Radio: ${name}`, talk: { mild: 'Łagodne', raw: 'Bez cenzury 18+' },
   },
 
@@ -85,7 +85,7 @@ export const pl: Dict = {
   },
   start: {
     daily: 'Trasa dnia', ghost: 'Pokonaj swojego ducha', free: 'Ruszamy', chase: (name, coins) => `Goń ducha: ${name}, ${coins}`, same: 'Dziś wszyscy mają to samo miasto, pogodę i zlecenia',
-    record: (coins) => `Te same zlecenia, ta sama pogoda. Twój rekord: ${coins}`, follow: 'Jedź za błękitnymi strzałkami do słupa światła', hired: 'Masz tę robotę!', clock: 'Zegar ruszył. Każda dostawa dodaje sekundy',
+    record: (coins) => `Te same zlecenia, ta sama pogoda. Twój rekord: ${coins}`, follow: { key: 'Jedź za błękitnymi strzałkami do słupa światła', touch: 'Strzałki skręcają, Gaz rusza, Hamuj zatrzymuje', stick: 'Lewy kciuk jedzie i skręca. Pociągnij w dół, żeby hamować' }, hired: 'Masz tę robotę!', clock: 'Zegar ruszył. Każda dostawa dodaje sekundy',
     skip: 'Pomiń lekcję', quit: 'Zakończ zmianę',
   },
   over: {
@@ -110,7 +110,7 @@ export const pl: Dict = {
   eye: { empty: 'Cyberoko się ładuje', found: (m) => `Jest skrót: −${m}`, already: 'To już najkrótsza trasa', arrows: 'Pomarańczowe strzałki prowadzą przez zaułki i place' },
 
   tips: {
-    thumb: 'Lewy kciuk jedzie i skręca. Pociągnij w dół, żeby hamować',
+    back: { key: 'Nie da się jechać? Trzymaj S, żeby cofnąć, a potem skręć', touch: 'Nie da się jechać? Trzymaj Cofaj, a potem skręć', stick: 'Nie da się jechać? Pociągnij kciuk w dół, żeby cofnąć' },
     hack: { key: 'Trzymaj E, żeby zhakować drona cyberokiem, albo zgub je w zaułkach', touch: 'Trzymaj Hakuj, żeby strącić drona, albo zgub je w zaułkach' },
     calm: { key: 'Stań i trzymaj Q: dobre mruczenie uspokoi każdego. Odjedziesz, dostaniesz pół stawki', touch: 'Stań i trzymaj przycisk mruczenia, żeby uspokoić klienta' },
     drift: { key: 'Trzymaj spację na zakręcie, żeby driftować. Drift ładuje turbo (Shift)', touch: 'Trzymaj Drift na zakręcie: drift ładuje turbo' },
@@ -122,9 +122,9 @@ export const pl: Dict = {
   },
   lesson: {
     steps: [
-      { key: 'Trzymaj, żeby jechać', touch: 'Połóż lewy kciuk na ekranie, żeby jechać' }, { key: 'Skręcaj za błękitnymi strzałkami prosto w światło', touch: 'Przesuwaj kciuk, żeby skręcać. Jedź za błękitnymi strzałkami' },
+      { key: 'Trzymaj, żeby jechać', touch: 'Trzymaj Gaz, żeby jechać', stick: 'Połóż lewy kciuk na ekranie, żeby jechać' }, { key: 'Skręcaj za błękitnymi strzałkami prosto w światło', touch: 'Skręcaj przyciskami po lewej. Jedź za błękitnymi strzałkami', stick: 'Przesuwaj kciuk, żeby skręcać. Jedź za błękitnymi strzałkami' },
       { key: 'Trzymaj, gdy skręcasz za róg', touch: 'Trzymaj Drift, gdy skręcasz za róg' }, { key: 'Ten drift naładował turbo. Przytrzymaj, żeby go użyć', touch: 'Ten drift naładował turbo. Przytrzymaj Turbo' },
-      { key: 'Zahamuj i stań w różowym świetle', touch: 'Pociągnij kciuk w dół i stań w różowym świetle' }, { key: 'Czekała całą noc. Stań obok niej, trzymaj i mrucz', touch: 'Czekała całą noc. Stań i trzymaj przycisk mruczenia' },
+      { key: 'Zahamuj i stań w różowym świetle', touch: 'Trzymaj Hamuj i stań w różowym świetle', stick: 'Pociągnij kciuk w dół i stań w różowym świetle' }, { key: 'Czekała całą noc. Stań obok niej, trzymaj i mrucz', touch: 'Czekała całą noc. Stań i trzymaj przycisk mruczenia' },
     ],
     follow: { key: 'Teraz za różowymi strzałkami do klientki', touch: 'Jedź za różowymi strzałkami do klientki' },
   },

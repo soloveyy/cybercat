@@ -267,17 +267,18 @@ button.ghost:focus-visible { background: var(--cyan); color: var(--ink); }
 #settings-back { margin: 24px 0 0; padding: 13px 30px 14px; }
 body.touch #settings .chips button { padding: 11px 14px 12px; }
 @media (orientation: portrait) and (max-width: 600px) { #settings { background: rgba(11, 14, 19, 0.8); } }
-/* Низкий экран: подпись слева, варианты справа, чтобы «Назад» был виден без прокрутки. */
+/* Низкий экран: подпись слева, варианты справа, «Назад» в углу, чтобы всё было видно без прокрутки. */
 @media (max-height: 520px) {
   #settings { background: linear-gradient(90deg, rgba(11, 14, 19, 0.94) 0%, rgba(11, 14, 19, 0.86) 70%, rgba(11, 14, 19, 0.2) 100%); }
-  #settings .sheet.wide { width: min(700px, 100%); }
+  #settings .sheet.wide { width: min(760px, 100%); }
+  #set-list:not([hidden]) { display: grid; grid-template-columns: 1fr auto; align-items: center; } #set-list .opt { grid-column: 1 / -1; }
   #settings .opt { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; margin-top: 6px; }
   #settings h3 { margin: 0; } #settings h3 small { display: block; margin: 1px 0 0; font-size: 11.5px; line-height: 1.2; }
-  #settings-back { margin-top: 14px; }
+  #settings-back { grid-area: 1 / 2; margin: 0; padding: 9px 22px 10px; } body.touch #settings .chips button { padding: 9px 11px 10px; }
 }
 @media (max-height: 340px) {
-  #set-list:not([hidden]) { display: grid; grid-template-columns: 1fr auto; } #set-list .opt { grid-column: 1 / -1; margin-top: 4px; }
-  #settings-back { grid-area: 1 / 2; margin: 0; padding: 8px 20px 9px; } body.touch #settings .chips button { padding: 8px 10px 9px; }
+  #settings .opt { margin-top: 3px; } #settings h2 { margin: 0 0 4px; }
+  #settings-back { padding: 7px 20px 8px; } body.touch #settings .chips button { padding: 7px 10px 8px; }
 }
 
 /* Заезд дня: слева условия, справа таблица */
@@ -411,6 +412,7 @@ body.touch .cash { left: var(--l); }
 body.touch #heat { top: 96px; left: calc(var(--l) + 162px); }
 body.touch #bill, body.touch #race, body.touch #trial, body.touch #boss { right: var(--r); }
 body.touch #eye kbd { display: none; }
+body.touch #lesson { bottom: calc(var(--b) + 118px); }
 
 /* Телефон боком: экран низкий, приборы сжимаются. */
 @media (max-height: 520px) {
@@ -512,6 +514,50 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
   #photo .deck { bottom: max(12px, env(safe-area-inset-bottom)); grid-template-columns: 1fr; gap: 11px; padding: 13px 14px; } .chips { gap: 5px; } .chips button { font-size: 14px; padding: 9px 11px 10px; } #photo .row button { font-size: 16px; padding: 12px 18px 13px; } #photo > p { left: 16px; right: 16px; }
   #film > strong { font-size: 21px; bottom: calc(3vh + 58px); white-space: nowrap; } #film > span { bottom: calc(3vh + 86px); font-size: 14px; } #film p { left: 5vw; right: auto; bottom: 3vh; }
   #turn::before { content: ''; width: 58px; height: 100px; border: 5px solid var(--cyan); border-radius: 12px; margin-bottom: 26px; animation: turn 2.4s ease-in-out infinite; }
+}
+/* ---------- пальцы: кнопки вместо джойстика ---------- */
+/* Слева две стрелки, справа педали, над ними дрифт и турбо. Размеры в переменных: сетка на всех экранах одна. */
+body.pads { --w: 104px; --g: 12px; --h1: 112px; --h2: 82px; --step: calc(var(--w) + var(--g)); --up: calc(var(--b) + var(--h1) + var(--g)); }
+body:not(.pads) #steer, body:not(.pads) #pad-gas, body.pads #stick, body:not(.touch) #opt-pad { display: none; }
+#steer { position: absolute; left: 0; bottom: 0; width: 44%; height: calc(var(--b) + var(--h1) + 44px); pointer-events: auto; touch-action: none; }
+#touch #steer button { bottom: var(--b); width: var(--w); height: var(--h1); pointer-events: none; --c: var(--paper); }
+#pad-left { left: var(--l); } #pad-right { left: calc(var(--l) + var(--step)); }
+body.pads #touch #steer svg { width: 46px; height: 46px; stroke-width: 3; }
+body.pads #touch > button { width: var(--w); height: var(--h2); bottom: var(--up); }
+body.pads #touch #pad-gas { right: var(--r); bottom: var(--b); height: var(--h1); }
+body.pads #touch #pad-brake { right: calc(var(--r) + var(--step)); bottom: var(--b); height: var(--h1); }
+body.pads #touch #pad-gas svg, body.pads #touch #pad-brake svg { width: 40px; height: 40px; stroke-width: 1.9; }
+body.pads #touch #pad-drift { right: var(--r); bottom: var(--up); height: var(--h2); --c: #ffd23f; }
+body.pads #touch #pad-boost { right: calc(var(--r) + var(--step)); bottom: var(--up); height: var(--h2); }
+body.pads #touch #pad-hack { right: calc(var(--r) + 2 * var(--step)); bottom: var(--b); height: var(--h1); }
+body.pads #touch #pad-eye { right: calc(var(--r) + 2 * var(--step)); bottom: var(--up); height: var(--h2); }
+/* Тормоз на ходу, задний ход на месте. */
+#pad-brake:not(.back) svg:nth-of-type(2), #pad-brake:not(.back) span:nth-of-type(2), #pad-brake.back svg:nth-of-type(1), #pad-brake.back span:nth-of-type(1) { display: none; }
+#touch #pad-brake.call { background: var(--c); color: var(--ink); animation: lit 0.45s ease-in-out infinite alternate; }
+#steer.lit button { background: var(--cyan); color: var(--ink); animation: lit 0.9s ease-in-out infinite alternate; }
+/* Последний шаг урока: педали остаются, чтобы подъехать к клиентке, мурчание над ними. */
+body.pads[data-lesson='6'] #touch #pad-gas, body.pads[data-lesson='6'] #touch #pad-brake { display: grid; }
+body.pads.touch[data-lesson='6'] #ask { bottom: var(--up) !important; }
+@media (max-height: 520px) {
+  body.pads { --w: 84px; --g: 8px; --h1: 88px; --h2: 62px; }
+  body.pads #touch #steer svg { width: 40px; height: 40px; } body.pads #touch #pad-gas svg, body.pads #touch #pad-brake svg { width: 34px; height: 34px; }
+  body.pads.touch #ask { bottom: calc(var(--up) + var(--h2) + 6px); }
+  /* Спидометр по центру, а на коротком экране отходит от кнопок влево. */
+  body.pads.touch .speed { left: min(50%, calc(100vw - var(--r) - 2 * var(--step) - var(--w) - 92px)); }
+}
+@media (max-height: 340px) and (min-width: 520px) {
+  body.pads { --b: 10px; --w: 70px; --g: 6px; --h1: 62px; --h2: 46px; }
+  body.pads #touch #steer svg { width: 32px; height: 32px; } body.pads #touch #pad-gas svg, body.pads #touch #pad-brake svg { width: 25px; height: 25px; }
+  body.pads.touch .speed { left: min(50%, calc(100vw - var(--r) - 2 * var(--step) - var(--w) - 66px)); }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  /* Четыре колонки во всю ширину: стрелки и педали внизу, остальное рядом выше. */
+  body.pads { --g: 8px; --w: calc((100vw - var(--l) - var(--r) - 3 * var(--g)) / 4); --h1: 100px; --h2: 66px; }
+  #steer { width: 50%; height: calc(var(--b) + var(--h1) + 4px); }
+  body.pads #touch #pad-hack { bottom: var(--up); height: var(--h2); }
+  body.pads #touch #pad-eye { right: calc(var(--r) + 3 * var(--step)); }
+  body.pads.touch .speed { left: 14px; bottom: calc(var(--up) + var(--h2) + 8px); }
+  body.pads.touch #ask { bottom: calc(var(--up) + var(--h2) + 8px); max-width: calc(100vw - 168px); }
 }
 @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
 @media (prefers-reduced-motion: reduce) { .clock.low b, #turn::before { animation: none; } button { transition: none; } }

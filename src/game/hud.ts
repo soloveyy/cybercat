@@ -9,6 +9,12 @@ import { GOLD, LATE, type Orders, clientOf, itemOf } from './orders';
 export type Mug = 'wink' | 'angry' | 'happy' | 'smirk' | 'worried';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** Совет словами того управления, что сейчас под рукой: клавиши, экранные кнопки или джойстик. */
+export const told = (tip: Tip) => {
+  const on = (c: string) => document.body.classList.contains(c);
+  return !on('touch') ? tip.key : on('pads') ? tip.touch : (tip.stick ?? tip.touch);
+};
+
 /** Интерфейс поверх сцены: обычные HTML и CSS, карта и портрет — на canvas. */
 export class Hud {
   private mugs = {} as Record<Mug, HTMLCanvasElement>;
@@ -175,9 +181,8 @@ export class Hud {
   }
   /** Идёт урок: обычные советы молчат. */
   quiet = false;
-  /** На телефоне совет называет не клавиши, а кнопки. */
   hint(tip: string | Tip) {
-    const t = this.quiet ? '' : typeof tip === 'string' ? tip : document.body.classList.contains('touch') ? tip.touch : tip.key;
+    const t = this.quiet ? '' : typeof tip === 'string' ? tip : told(tip);
     this.set('hint', t);
     // Успели прочитать — и убираем: совет не должен закрывать дорогу.
     this.hintT = 2.4 + t.length * 0.055;

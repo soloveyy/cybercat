@@ -467,7 +467,7 @@ async function boot() {
     if (s === 'play' || s === 'talk' || s === 'photo' || halted()) sound.voice.hold(s === 'photo' || halted());
     else sound.voice.stop();
     if (s === 'replay') doorstep.group.visible = false;
-    if (s !== 'play') input.clear();
+    if (s !== 'play') touch.release(), input.clear();
     if (s === 'menu' || s === 'garage') syncLook();
     orders.group.visible = s !== 'replay' && s !== 'photo';
     $('hud').classList.toggle('on', s === 'play');
@@ -513,7 +513,7 @@ async function boot() {
     if (teach) return hud.hint('');
     radio.on('start');
     hud.pop(day ? T.start.daily : foe ? T.start.ghost : T.start.free, 'big', foe ? 'cyan' : 'orange');
-    hud.hint(day ? (daily.foe ? T.start.chase(daily.rival, coins(daily.foe.run.sum)) : T.start.same) : foe ? T.start.record(coins(foe.sum)) : save.taught || save.shifts > 2 ? '' : touch.on ? T.tips.thumb : T.start.follow);
+    hud.hint(day ? (daily.foe ? T.start.chase(daily.rival, coins(daily.foe.run.sum)) : T.start.same) : foe ? T.start.record(coins(foe.sum)) : save.taught || save.shifts > 2 ? '' : T.start.follow);
   }
   /** Урок окончен: часы пошли, вокруг обычные заказы. */
   lesson.onDone = () => {
@@ -674,12 +674,14 @@ async function boot() {
   };
   const rows = [
     choice('lang', (v) => LANGS[v], setLang),
+    choice('pad', (v) => T.set.pad[v], (v) => ((save.pad = v), persist(), applyPad())),
     choice('gfx', (v) => T.set.gfx[v], (v) => ((save.gfx = v), persist(), applyGfx())),
     choice('sound', (v) => T.set.sound[v], (v) => ((save.sound = v), persist(), applySound())),
     choice('radio', radioName, (v) => ((save.radio = v), persist(), applySettings())),
     choice('talk', (v) => T.set.talk[v], (v) => (v === 'raw' && save.talk !== 'raw' ? adult(true) : setTalk(v))),
   ];
   const applySettings = () => rows.forEach((f) => f());
+  const applyPad = () => ((touch.pads = save.pad === 'buttons'), lesson.relabel(), applySettings());
   const applySound = () => ((sound.muted = save.sound === 'off'), applySettings());
   $('to-settings').onclick = $('pause-settings').onclick = openSettings;
   $('settings-back').onclick = closeSettings;
@@ -697,8 +699,20 @@ async function boot() {
   pipe.onSlow = () => save.gfx === 'auto' && pipe.quality === 'high' && applyGfx(true);
   applyGfx();
   applySound();
+  applyPad();
   touch.onChange = () => applyGfx();
 
+  /** Упёрся в стену и газует на месте: скутер за это время не сдвинулся и на метр. */
+  const jammed = { x: 0, z: 0, t: 0 };
+  let back = false;
+  function gears(dt: number, hold: boolean) {
+    const j = jammed, was = j.t, v = car.forward;
+    back = v < (back ? 3 : 0.8);
+    if (hold || tumble.active || !car.grounded || Math.hypot(car.pos.x - j.x, car.pos.z - j.z) > 1) (j.x = car.pos.x), (j.z = car.pos.z), (j.t = 0);
+    else if (input.throttle) j.t += dt;
+    if (j.t > 0.9 && was <= 0.9) hud.hint(T.tips.back);
+    touch.gear(back, j.t > 0.9);
+  }
   function nearMiss(dt: number) {
     nearT -= dt;
     if (nearT <= 0) nearChain = 0;
@@ -783,6 +797,7 @@ async function boot() {
     const dt = state === 'photo' ? 0 : state === 'replay' ? real * replay.rate : state === 'play' && finale.on ? real * finale.rate * (tumble.active && tumble.t < 0.35 ? 0.3 : 1) : tumble.active && !halted() ? real * (tumble.t < 0.35 ? 0.3 : 1) : real;
     grace -= dt;
     time += dt;
+    input.tick(dt);
     shared.uTime.value = time;
     if (input.hit('KeyM')) (save.sound = save.sound === 'on' ? 'off' : 'on'), persist(), applySound();
     if (input.hit('KeyT') && (state === 'play' || state === 'pause' || state === 'settings')) radio.next(), applySettings(), state === 'play' && hud.pop(radio.label, 'small', 'cyan');
@@ -805,10 +820,11 @@ async function boot() {
     weather.see = vision.k;
     if (!frozen) weather.update(dt, play);
     if (!frozen) {
-      const near = [...traffic.near(car.pos), ...rivals.near, ...guards.near, ...trams.near(car.pos), ...jams.near];
+      const grid = rivals.state === 'grid' || trials.state === 'grid', near = [...traffic.near(car.pos), ...rivals.near, ...guards.near, ...trams.near(car.pos), ...jams.near];
       if (tumble.active) car.pos.set(tumble.pos.x, 0, tumble.pos.z), car.vel.set(0, 0, 0), (car.speed = 0), (car.boosting = car.drifting = car.braking = false);
-      else if (play) car.update(dt, rivals.state === 'grid' || trials.state === 'grid' ? { throttle: 0, brake: 0, steer: 0, drift: false, boost: false } : input, near);
+      else if (play) car.update(dt, grid ? { throttle: 0, brake: 0, steer: 0, drift: false, boost: false } : input, near);
       else if (state === 'over') car.update(dt, { throttle: 0, brake: 1, steer: 0, drift: false, boost: false }, near);
+      if (play) gears(dt, grid);
       const focus = state === 'ending' ? ending.focus : car.pos;
       traffic.update(dt, focus, car.vel);
       trams.update(dt, car.pos, tumble.active);

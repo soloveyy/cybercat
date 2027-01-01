@@ -1,6 +1,9 @@
 import { clamp } from './util';
 
-/** Ввод: физические клавиши в любой раскладке и сенсорный джойстик. */
+/** С какой доли руля начинает экранная стрелка. Больше половины, иначе в прыжке не закрутить скутер. */
+const SOFT = 0.55;
+
+/** Ввод: физические клавиши в любой раскладке, экранные кнопки и джойстик. */
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
@@ -8,6 +11,10 @@ export class Input {
   capture = false;
   /** Джойстик под левым пальцем: x — руль, y — вниз на тормоз. Пока палец на экране, скутер едет. */
   readonly pad = { on: false, x: 0, y: 0 };
+  /** Экранная стрелка: −1 влево, 1 вправо. */
+  arrow = 0;
+  private was = 0;
+  private lock = SOFT;
   constructor() {
     addEventListener('keydown', (e) => {
       if (this.capture && !(e.target instanceof HTMLInputElement) && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
@@ -20,7 +27,12 @@ export class Input {
   clear() {
     this.down.clear();
     this.pad.on = false;
-    this.pad.x = this.pad.y = 0;
+    this.pad.x = this.pad.y = this.arrow = 0;
+  }
+  /** Раз в кадр. Короткий тычок в стрелку только подправляет курс, полный руль набирается за треть секунды. */
+  tick(dt: number) {
+    this.lock = this.arrow && this.arrow === this.was ? Math.min(1, this.lock + dt * 1.5) : SOFT;
+    this.was = this.arrow;
   }
   private any(...c: string[]) {
     return c.some((k) => this.down.has(k)) ? 1 : 0;
@@ -35,7 +47,7 @@ export class Input {
     return this.any('KeyS', 'ArrowDown') || Number(this.pull);
   }
   get steer() {
-    return clamp(this.any('KeyD', 'ArrowRight') - this.any('KeyA', 'ArrowLeft') + this.pad.x, -1, 1);
+    return clamp(this.any('KeyD', 'ArrowRight') - this.any('KeyA', 'ArrowLeft') + this.pad.x + this.arrow * this.lock, -1, 1);
   }
   get drift() {
     return !!this.any('Space');

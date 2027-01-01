@@ -1,17 +1,18 @@
 import { T, type Tip, lang } from '../i18n';
 import type { Game } from './ctx';
 import type { Doorstep } from './doorstep';
+import { told } from './hud';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** keys — клавиши на компьютере, lit — кнопка, которую подсветить. Слова к шагам — в T.lesson.steps. */
-interface Step { keys: (string | (() => string))[]; lit: string }
+/** keys — клавиши на компьютере, lit — кнопка, которую подсветить, stick — она же при управлении джойстиком. Слова к шагам — в T.lesson.steps. */
+interface Step { keys: (string | (() => string))[]; lit: string; stick?: string }
 const STEPS: Step[] = [
-  { keys: ['W'], lit: 'stick' },
-  { keys: ['A', 'D'], lit: 'stick' },
+  { keys: ['W'], lit: 'pad-gas', stick: 'stick' },
+  { keys: ['A', 'D'], lit: 'steer', stick: 'stick' },
   { keys: [() => T.page.space], lit: 'pad-drift' },
   { keys: ['Shift'], lit: 'pad-boost' },
-  { keys: ['S'], lit: 'stick' },
+  { keys: ['S'], lit: 'pad-brake', stick: 'stick' },
   { keys: ['Q'], lit: 'ask' },
 ];
 const RIDE = 0, PICK = 1, DRIFT = 2, BOOST = 3, STOP = 4, PURR = 5;
@@ -63,13 +64,16 @@ export class Lesson {
     document.querySelectorAll('.lit').forEach((e) => e.classList.remove('lit'));
     if (id) $(id).classList.add('lit');
   }
+  private lamp({ lit, stick }: Step) {
+    this.light(stick && !document.body.classList.contains('pads') ? stick : lit);
+  }
   private go(i: number) {
     const s = STEPS[i], card = $('lesson');
     this.i = i;
     this.held = 0;
     document.body.dataset.lesson = String(i + 1);
     [...$('lesson-pips').children].forEach((p, k) => (p.className = k < i ? 'on' : k === i ? 'now' : ''));
-    this.light(s.lit);
+    this.lamp(s);
     this.say(s.keys, T.lesson.steps[i]);
     card.hidden = false;
     card.classList.remove('go');
@@ -77,15 +81,17 @@ export class Lesson {
     card.classList.add('go');
   }
   private say(keys: Step['keys'], tip: Tip) {
-    const id = `${lang}${this.i}${tip.key}`;
+    const text = told(tip), id = `${lang}${this.i}${text}`;
     if (this.shown === id) return;
     this.shown = id;
     $('lesson-keys').replaceChildren(...keys.map((k) => Object.assign(document.createElement('kbd'), { textContent: typeof k === 'string' ? k : k() })));
-    $('lesson-text').textContent = document.body.classList.contains('touch') ? tip.touch : tip.key;
+    $('lesson-text').textContent = text;
   }
-  /** Сменился язык посреди урока. Указатель «к клиенту» update() поставит сам. */
+  /** Посреди урока сменили язык или управление. Указатель «к клиенту» update() поставит сам. */
   relabel() {
-    if (this.on) this.say(STEPS[this.i].keys, T.lesson.steps[this.i]);
+    if (!this.on) return;
+    this.lamp(STEPS[this.i]);
+    this.say(STEPS[this.i].keys, T.lesson.steps[this.i]);
   }
   private next(i: number) {
     this.g.sound.play('gate');
@@ -115,9 +121,8 @@ export class Lesson {
       if (this.held > 0.8) this.next(STOP);
     } else if (this.i === STOP) {
       const far = Math.hypot(car.pos.x - o.dest.x, car.pos.z - o.dest.z) > NEAR;
-      this.light(far ? '' : STEPS[STOP].lit);
-      if (far) this.say([], T.lesson.follow);
-      else this.say(STEPS[STOP].keys, T.lesson.steps[STOP]);
+      if (far) this.light(''), this.say([], T.lesson.follow);
+      else this.lamp(STEPS[STOP]), this.say(STEPS[STOP].keys, T.lesson.steps[STOP]);
     }
   }
   /** Посылка отдана: урок окончен. */
