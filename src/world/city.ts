@@ -377,7 +377,8 @@ export class City {
     }
     this.zone = DISTRICTS.old;
     // Набережная.
-    this.map.addBox({ x0: -500, x1: 500, z0: RIVER_Z - 4, z1: RIVER_Z + 6, h: 50 });
+    this.map.quay = { x0: -500, x1: 500, z0: RIVER_Z - 4, z1: RIVER_Z + 6, h: 50 };
+    this.map.addBox(this.map.quay);
     this.box(0, 0, RIVER_Z - 2.6, 760, 1.05, 0.35);
     this.box(0, 1.05, RIVER_Z - 2.6, 760, 0.08, 0.4, GLOW, col(HEX.cyan, 1.8));
     for (let x = -372; x <= 372; x += 12) this.box(x, 0, RIVER_Z - 2.6, 0.5, 1.5, 0.6), this.box(x, 1.5, RIVER_Z - 2.6, 0.3, 0.3, 0.3, GLOW, new THREE.Color(4, 1.5, 0.35));
@@ -575,14 +576,16 @@ export class City {
   /** Кладка Бернатка: две светящиеся арки через Вислу. */
   private footbridge() {
     const X = -2 * PITCH, z0 = RIVER_Z + 2, L = 236, N = 26, H = 34, c = col(HEX.cyan, 2.4), m = col('#19ffb2', 2);
-    const arc = (t: number) => H * 4 * t * (1 - t);
+    // Настил выгнут: под ним проходят баржи.
+    const arc = (t: number) => H * 4 * t * (1 - t), deck = (t: number) => 2.4 + 10 * 4 * t * (1 - t);
     for (let k = 0; k < N; k++) {
       const a = k / N, b = (k + 1) / N, ya = arc(a), yb = arc(b), dz = L / N;
       for (const s of [-1, 1]) this.box(X + s * (3.4 - 2.2 * Math.sin(Math.PI * (a + b) * 0.5)), 2 + (ya + yb) / 2, z0 + ((a + b) / 2) * L, 0.55, 0.55, Math.hypot(dz, yb - ya) + 0.3, GLOW, s > 0 ? c : m, 0, -Math.atan2(yb - ya, dz));
-      if (k) this.box(X, 3.4, z0 + a * L, 0.07, Math.max(0.1, ya - 1.4), 0.07, GLOW, c.clone().multiplyScalar(0.35));
+      const da = deck(a), db = deck(b), tilt = -Math.atan2(db - da, dz), run = Math.hypot(dz, db - da) + 0.25, zm = z0 + ((a + b) / 2) * L;
+      if (k && ya + 2 > da + 1) this.box(X, da + 0.9, z0 + a * L, 0.07, ya + 1.1 - da, 0.07, GLOW, c.clone().multiplyScalar(0.35));
+      this.box(X, (da + db) / 2, zm, 7, 0.9, run, 0, undefined, 0, tilt);
+      for (const s of [-1, 1]) this.box(X + s * 3.5, (da + db) / 2 + 0.9, zm, 0.1, 0.12, run, GLOW, c, 0, tilt);
     }
-    this.box(X, 2.4, z0 + L / 2, 7, 0.9, L);
-    for (const s of [-1, 1]) this.box(X + s * 3.5, 3.3, z0 + L / 2, 0.1, 0.12, L, GLOW, c);
   }
 
   /** Табло с названием района над въездом. На обороте — район, откуда едут. */

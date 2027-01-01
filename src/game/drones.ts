@@ -139,7 +139,7 @@ export class Drones {
   }
 
   update(dt: number) {
-    const { car, input, sound, hud } = this.g;
+    const { car, input, hud } = this.g;
     this.slow = Math.max(0, this.slow - dt);
     // След из точек: по нему дроны идут за угол, не пролетая сквозь дома.
     this.crumbT -= dt;
@@ -186,18 +186,36 @@ export class Drones {
     if (t) {
       if (want) {
         t.hack = Math.min(1, t.hack + dt / this.hackTime);
-        this.beam.visible = true;
-        this.beam.position.copy(eye);
-        _d.subVectors(t.p, eye);
-        this.beam.scale.set(1, _d.length(), 1);
-        this.beam.quaternion.setFromUnitVectors(_up, _d.normalize());
-        this.beamMat.uniforms.uK.value = t.hack;
-        this.beepT -= dt;
-        if (this.beepT <= 0) (this.beepT = 0.11 - t.hack * 0.06), sound.play('hack', 0.5 + t.hack);
+        this.link(t.p, t.hack, dt);
         if (t.hack >= 1) this.kill(t);
       } else t.hack = Math.max(0, t.hack - dt * 0.7);
     }
     hud.reticle(t && !t.dead ? t.p : null, t?.hack ?? 0, want ? 1 : 0, this.g.camera);
+  }
+
+  /** Луч взлома из глаза в цель: им же пользуется финал. null — погасить. */
+  link(p: THREE.Vector3 | null, k: number, dt: number) {
+    this.beam.visible = !!p;
+    if (!p) return;
+    const eye = this.g.eye(_e2);
+    this.beam.position.copy(eye);
+    _d.subVectors(p, eye);
+    this.beam.scale.set(1, _d.length(), 1);
+    this.beam.quaternion.setFromUnitVectors(_up, _d.normalize());
+    this.beamMat.uniforms.uK.value = k;
+    this.beepT -= dt;
+    if (this.beepT <= 0) (this.beepT = 0.11 - k * 0.06), this.g.sound.play('hack', 0.5 + k);
+  }
+
+  /** Кот-помощник уводит один дрон прочь. */
+  lure() {
+    const d = this.list.find((q) => q.on && !q.dead);
+    if (!d) return false;
+    this.g.fx.burst(26, d.p.x, d.p.y, d.p.z, 5, [4, 0.8, 3], 0.05);
+    if (this.target === d) this.target = null;
+    this.remove(d);
+    this.heat = Math.max(0, this.heat - 1);
+    return true;
   }
 
   /** Молния сбивает случайный дрон. */
@@ -320,4 +338,4 @@ export class Drones {
     }
   }
 }
-const _e = new THREE.Vector3(), _d = new THREE.Vector3(), _g = new THREE.Vector3(), _q = new THREE.Vector3(), _q2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _down = new THREE.Vector3(0, -1, 0);
+const _e = new THREE.Vector3(), _e2 = new THREE.Vector3(), _d = new THREE.Vector3(), _g = new THREE.Vector3(), _q = new THREE.Vector3(), _q2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _down = new THREE.Vector3(0, -1, 0);

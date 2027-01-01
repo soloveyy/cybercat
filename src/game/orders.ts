@@ -49,6 +49,13 @@ export class Orders {
   /** Встреча у двери: настроение клиента или null, пока разговор не окончен. */
   greet: (dt: number, o: Offer, here: boolean) => Mood | null = () => 'ok';
   private met = false;
+  /** Испытание ведёт своим путём, а не по дорогам. */
+  track: [number, number][] | null = null;
+  /** Помощники: запас времени, множитель чаевых, доплата за крыши и терпение клиента. */
+  slack = 1;
+  tips = 1;
+  roofPay = 1;
+  wait = 1;
   /** Урок: заказ не остывает. */
   calm = false;
   /** Чужая цель для навигатора: ворота гонки. Пока она есть, заказы скрыты. */
@@ -148,7 +155,7 @@ export class Orders {
       const dist = Math.abs(dest.x - stop.x) + Math.abs(dest.z - stop.z);
       // Первый заказ смены простой, дальше особые грузы попадаются всё чаще.
       const cargo: Cargo = this.done && this.r() < 0.35 + k * 0.2 ? this.pick(['soup', 'glass', 'bomb', 'fuel'] as const) : 'plain', c = CARGO[cargo];
-      this.offers.push({ stop, dest, item: this.pick(c.items), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 : 1) * (zoneOf(dest.x, dest.z) === 'huta' ? 1.25 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
+      this.offers.push({ stop, dest, item: this.pick(c.items), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 * this.roofPay : 1) * (zoneOf(dest.x, dest.z) === 'huta' ? 1.25 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
     }
     this.decorate(this.offers);
     this.show();
@@ -216,7 +223,7 @@ export class Orders {
       if (mood) {
         const ratio = this.late ? 0 : clamp(this.left / o.time), combo = ++this.combo;
         const mult = 1 + Math.min(combo - 1, 8) * 0.15;
-        const tip = Math.round(o.pay * ratio * 1.1), style = Math.round(this.style * 0.12);
+        const tip = Math.round(o.pay * ratio * 1.1 * this.tips), style = Math.round(this.style * 0.12);
         const total = Math.round((o.pay + tip + style) * mult * this.intact * SHARE[mood]);
         this.done++;
         this.toss(p, new THREE.Vector3(o.dest.x + o.dest.side[0] * 6, (o.dest.y ?? 0) + 1.1, o.dest.z + o.dest.side[1] * 6), false);
@@ -229,7 +236,7 @@ export class Orders {
         this.style = 0;
       } else if (this.left <= 0 && !this.met && !this.late) {
         this.late = true;
-        this.left = LATE;
+        this.left = LATE * this.wait;
         ev.late(o);
       } else if (this.left <= 0 && !this.met) {
         this.current = null;
@@ -244,7 +251,7 @@ export class Orders {
       for (const o of this.offers)
         if (inside(o.stop)) {
           this.current = o;
-          this.left = o.time;
+          this.left = o.time * this.slack;
           this.late = this.met = false;
           this.style = 0;
           this.intact = 1;
@@ -258,12 +265,13 @@ export class Orders {
     if (this.routeT <= 0) {
       this.routeT = 0.25;
       const t = this.target(p), v = t.via;
-      if (!v) this.route = rightLane([p.x, p.z], this.map.route(p.x, p.z, t));
+      if (this.track) this.route = this.track.map((q) => [...q]);
+      else if (!v) this.route = rightLane([p.x, p.z], this.map.route(p.x, p.z, t));
       // На крышу ведём через пандус; кто уже наверху или на пандусе, тому прямо.
       else if (p.y > 4) this.route = [[t.x, t.z]];
       else if (p.y > 0.4 || Math.hypot(p.x - v[1][0], p.z - v[1][1]) < 13) this.route = [v[2], [t.x, t.z]];
       else this.route = [...rightLane([p.x, p.z], this.map.route(p.x, p.z, { ...t, x: v[0][0], z: v[0][1] })), v[1], v[2], [t.x, t.z]];
-      const short = this.scout(p, t, this.route);
+      const short = this.track ? null : this.scout(p, t, this.route);
       this.cut = !!short;
       if (short) this.route = short;
     }

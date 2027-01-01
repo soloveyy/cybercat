@@ -6,23 +6,37 @@ import type { CityMap } from './map';
 
 interface Walker { x: number; z: number; axis: number; dir: number; v: number; off: number; ph: number; jump: number }
 
-/** Прохожие под неоновыми зонтами. Перед скутером отпрыгивают. */
+/** Прохожие в плащах с неоновой отделкой. Перед скутером отпрыгивают. */
 export class People {
   readonly group = new THREE.Group();
   private list: Walker[] = [];
   private body: THREE.InstancedMesh;
   private glow: THREE.InstancedMesh;
   private r = rng(512);
+  /** Прохожий отпрыгнул от скутера в точке (x, y, z). */
+  onScare: (x: number, y: number, z: number) => void = () => {};
   constructor(private map: CityMap, n = 130) {
     const coat = new THREE.Color(1, 1, 1), dark = new THREE.Color(0.12, 0.12, 0.16), skin = new THREE.Color(0.55, 0.36, 0.26);
+    // Идёт вперёд по +z: ноги в шаге, плечи шире талии, руки отдельно от корпуса, через плечо сумка.
+    const limb = (r: number, len: number, rx: number, rz: number, x: number, y: number, z: number, c: THREE.Color) => tint(new THREE.CapsuleGeometry(r, len, 2, 6).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: THREE.Color) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
     const g = merge([
-      tint(new THREE.CapsuleGeometry(0.075, 0.62, 2, 6).translate(0.09, 0.42, 0.06), dark), tint(new THREE.CapsuleGeometry(0.075, 0.62, 2, 6).translate(-0.09, 0.42, -0.06), dark),
-      tint(new THREE.CylinderGeometry(0.2, 0.25, 0.5, 10).scale(1, 1, 0.72).translate(0, 1.22, 0), coat), tint(new THREE.CylinderGeometry(0.22, 0.3, 0.42, 10).scale(1, 1, 0.8).translate(0, 0.84, 0), coat),
-      tint(new THREE.SphereGeometry(0.2, 8, 5).scale(1.05, 0.6, 0.75).translate(0, 1.46, 0), coat), tint(new THREE.SphereGeometry(0.15, 8, 6).translate(0, 1.66, -0.02), coat), tint(new THREE.SphereGeometry(0.105, 7, 5).translate(0, 1.64, 0.06), skin),
-      tint(new THREE.CapsuleGeometry(0.06, 0.5, 2, 6).rotateZ(-0.12).translate(-0.27, 1.14, 0), coat), tint(new THREE.CapsuleGeometry(0.055, 0.26, 2, 6).rotateX(-1.0).translate(0.24, 1.26, 0.08), coat),
-      tint(new THREE.CylinderGeometry(0.012, 0.012, 0.95, 5).translate(0.22, 1.6, 0.1), dark), tint(new THREE.ConeGeometry(0.62, 0.24, 10, 1, true).translate(0.12, 2.16, 0.06), dark),
+      limb(0.075, 0.62, -0.24, 0, 0.1, 0.46, 0.09, dark), limb(0.075, 0.62, 0.26, 0, -0.1, 0.46, -0.1, dark),
+      box(0.12, 0.09, 0.27, 0.1, 0.05, 0.22, dark), box(0.12, 0.09, 0.27, -0.1, 0.05, -0.17, dark),
+      tint(new THREE.CylinderGeometry(0.235, 0.165, 0.44, 10).scale(1, 1, 0.64).translate(0, 1.25, 0), coat), tint(new THREE.CylinderGeometry(0.165, 0.235, 0.36, 10).scale(1, 1, 0.76).translate(0, 0.86, 0), coat),
+      tint(new THREE.SphereGeometry(0.235, 10, 5).scale(1.04, 0.42, 0.66).translate(0, 1.46, 0), coat), tint(new THREE.CylinderGeometry(0.062, 0.075, 0.12, 7).translate(0, 1.57, 0.01), skin),
+      tint(new THREE.SphereGeometry(0.118, 9, 7).scale(0.92, 1.12, 1).translate(0, 1.71, 0.02), skin), tint(new THREE.SphereGeometry(0.135, 9, 7).scale(0.98, 1.06, 0.96).translate(0, 1.745, -0.025), dark),
+      limb(0.058, 0.24, 0.3, -0.16, -0.285, 1.29, -0.04, coat), limb(0.05, 0.22, -0.35, -0.06, -0.325, 1.01, -0.03, coat), limb(0.058, 0.24, -0.35, 0.16, 0.285, 1.29, 0.05, coat), limb(0.05, 0.22, -0.95, 0.06, 0.325, 1.05, 0.19, coat),
+      tint(new THREE.SphereGeometry(0.052, 6, 5).translate(-0.335, 0.86, 0.03), skin), tint(new THREE.SphereGeometry(0.052, 6, 5).translate(0.33, 0.95, 0.33), skin),
+      tint(new THREE.BoxGeometry(0.035, 0.74, 0.012).rotateZ(0.62).translate(0, 1.24, -0.155), dark), box(0.1, 0.26, 0.3, -0.27, 0.8, -0.06, dark),
     ]);
-    const e = tint(new THREE.TorusGeometry(0.615, 0.014, 3, 16).rotateX(Math.PI / 2).translate(0.12, 2.05, 0.06), new THREE.Color(1, 1, 1));
+    // Свет: подол и ворот плаща, очки, кромка сумки и подошвы. По нему прохожего видно издалека.
+    const white = new THREE.Color(1, 1, 1);
+    const e = merge([
+      tint(new THREE.TorusGeometry(0.237, 0.013, 3, 14).rotateX(Math.PI / 2).scale(1, 1, 0.77).translate(0, 0.685, 0), white), tint(new THREE.TorusGeometry(0.098, 0.014, 3, 12).rotateX(Math.PI / 2).translate(0, 1.545, 0.005), white),
+      box(0.18, 0.034, 0.03, 0, 1.735, 0.125, white), box(0.012, 0.022, 0.3, -0.325, 0.92, -0.06, white),
+      box(0.124, 0.018, 0.274, 0.1, 0.014, 0.22, white), box(0.124, 0.018, 0.274, -0.1, 0.014, -0.17, white),
+    ]);
     this.body = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }), n);
     this.glow = new THREE.InstancedMesh(e, new THREE.MeshBasicMaterial({ vertexColors: true }), n);
     const coats = ['#231a30', '#12262f', '#301318', '#17171d', '#3a2c0e', '#4a4e58'];
@@ -56,6 +70,15 @@ export class People {
   reset(p: THREE.Vector3) {
     for (const w of this.list) this.place(w, p.x, p.z, 8, 130);
   }
+  /** Ближайший прохожий не дальше r метров. */
+  closest(p: { x: number; z: number }, r: number) {
+    let best = -1, bd = r;
+    for (let i = 0; i < this.body.count; i++) {
+      const w = this.list[i], d = Math.hypot(w.x - p.x, w.z - p.z);
+      if (d < bd) (bd = d), (best = i);
+    }
+    return best < 0 ? null : { x: this.list[best].x, y: 2.2, z: this.list[best].z };
+  }
   update(dt: number, t: number, p: THREE.Vector3, speed: number) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
     this.list.forEach((w, i) => {
@@ -66,6 +89,7 @@ export class People {
       const lx = w.axis ? w.x + w.off : w.x, lz = w.axis ? w.z : w.z + w.off;
       const d = Math.hypot(lx - p.x, lz - p.z);
       if (d < 3.4 && speed > 3) {
+        if (w.jump < 0.03) this.onScare(lx, y + 2.1, lz);
         const s = Math.sign(w.axis ? lx - p.x : lz - p.z) || 1;
         w.off += s * dt * 9;
         w.jump = Math.min(0.5, w.jump + dt * 4);

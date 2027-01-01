@@ -6,7 +6,8 @@ import { glowMaterial } from '../render/glsl';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
 import type { Obstacle } from '../player/vehicle';
 import { GROUP, type Physics, RAPIER } from '../physics/world';
-import type { CityMap } from './map';
+import { type CityMap, edgeKey } from './map';
+import { tramStreet } from './trams';
 
 const DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1], STOP = 15.6, LANES = [2.7, 6.4];
 type P2 = [number, number];
@@ -31,6 +32,12 @@ export class Traffic {
   private t = 0;
   /** Доля машин на улицах: урок просит дороги посвободнее. */
   share = 1;
+  /** Перекрытые улицы. */
+  closed = new Set<string>();
+  /** Кому уступают: трамваи. */
+  yieldTo: Obstacle[] = [];
+  /** Скутер задел машину: водитель это так не оставит. */
+  onHit: (x: number, z: number, h: number, p: number) => void = () => {};
   onHonk: (c: Car) => void = () => {};
   /** Удар машины обо что-то: сила и место — для звука, искр и тряски камеры. */
   onCrash: (p: number, x: number, y: number, z: number) => void = () => {};
@@ -74,7 +81,7 @@ export class Traffic {
   }
 
   private edgeOk(i: number, j: number, d: number) {
-    return this.map.hasNode(i, j) && this.map.hasNode(i + DX[d], j + DZ[d]);
+    return this.map.hasNode(i, j) && this.map.hasNode(i + DX[d], j + DZ[d]) && !(this.closed.size && this.closed.has(edgeKey(i, j, i + DX[d], j + DZ[d])));
   }
   private line(i: number, j: number, d: number, lane: number): Seg {
     const fx = DX[d], fz = DZ[d], o = LANES[lane], rx = -fz * o, rz = fx * o, x = i * PITCH, z = j * PITCH;
@@ -85,15 +92,17 @@ export class Traffic {
   }
   private choose(c: Car) {
     const ni = c.i + DX[c.d], nj = c.j + DZ[c.d];
-    const opts = [c.d, c.d, (c.d + (c.lane ? 1 : 3)) % 4].filter((d) => this.edgeOk(ni, nj, d));
-    if (!opts.length) for (const d of [(c.d + 1) % 4, (c.d + 3) % 4]) if (this.edgeOk(ni, nj, d)) opts.push(d);
+    // По рельсам машины не ездят: на улицу с трамваем сворачивают только с внешней полосы.
+    const ok = (d: number) => this.edgeOk(ni, nj, d) && !(c.lane === 0 && tramStreet(ni, nj, DX[d], DZ[d]));
+    const opts = [c.d, c.d, (c.d + (c.lane ? 1 : 3)) % 4].filter(ok);
+    if (!opts.length) for (const d of [(c.d + 1) % 4, (c.d + 3) % 4]) if (ok(d)) opts.push(d);
     c.next = opts.length ? opts[Math.floor(this.r() * opts.length)] : (c.d + 2) % 4;
   }
   private spawn(c: Car, px: number, pz: number, rMin: number, rMax: number) {
     for (let k = 0; k < 60; k++) {
       const i = Math.floor(this.r() * 9) - 4, j = Math.floor(this.r() * 9) - 4, d = Math.floor(this.r() * 4);
       if (!this.edgeOk(i, j, d)) continue;
-      const lane = this.r() < 0.5 ? 0 : 1, seg = this.line(i, j, d, lane), s = this.r() * seg.len;
+      const lane = this.r() < 0.5 && !tramStreet(i, j, DX[d], DZ[d]) ? 0 : 1, seg = this.line(i, j, d, lane), s = this.r() * seg.len;
       const x = seg.p0[0] + (DX[d] * s), z = seg.p0[1] + DZ[d] * s, q = Math.hypot(x - px, z - pz);
       if (q < rMin || q > rMax) continue;
       if (this.cars.some((o) => o !== c && o.seg && o.seg.key === seg.key && Math.abs(o.s - s) < 11)) continue;
@@ -150,7 +159,7 @@ export class Traffic {
   }
 
   /** 1 — зелёный, 0 — красный, 2 — жёлтый. axis 0 — вдоль x, 1 — вдоль z. */
-  private signal(i: number, j: number, axis: number) {
+  signal(i: number, j: number, axis: number) {
     const t = (this.t + ((i + j) & 1) * 9) % 18, a = axis ? t : (t + 9) % 18;
     return a < 6.6 ? 1 : a < 7.8 ? 2 : 0;
   }
@@ -214,6 +223,12 @@ export class Traffic {
         if (ah > 0 && ah < 26 && lt < c.hw + o.hl * 0.75) gapTo(ah - c.hl - o.hl);
       } else if (o.seg.key === c.seg.key && o.s > c.s) gapTo(o.s - c.s - o.hl - c.hl);
       else if (!c.seg.p2 && toEnd < 22 && o.seg.key === nKey && !o.seg.p2 && o.s < 16) gapTo(toEnd + 22 + o.s - o.hl - c.hl);
+    }
+    for (const o of this.yieldTo) {
+      const ax = o.x - c.x, az = o.z - c.z;
+      if (Math.abs(ax) + Math.abs(az) > 40) continue;
+      const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), ah = ax * sn + az * cs, lt = Math.abs(ax * cs - az * sn), k = Math.abs(Math.cos(o.yaw - c.yaw)), q = Math.abs(Math.sin(o.yaw - c.yaw));
+      if (ah > 0 && ah < 26 && lt < c.hw + 0.3 + o.hl * q + o.hw * k) gapTo(ah - c.hl - o.hl * k - o.hw * q);
     }
     if (!c.seg.p2) {
       const sg = this.signal(c.i + DX[c.d], c.j + DZ[c.d], c.d % 2 ? 1 : 0);
@@ -286,6 +301,7 @@ export class Traffic {
 
   /** Скутер ударил машину: (nx, nz) — направление толчка, p — скорость удара. */
   private hit(c: Car, nx: number, nz: number, p: number, px: number, py: number, pz: number) {
+    if (p > 2.5) this.onHit(c.x, c.z, c.h, p);
     if (p < 6 && !c.dyn) {
       c.kx += nx * p * 0.3 * (c.type === 2 ? 0.2 : 1);
       c.kz += nz * p * 0.3 * (c.type === 2 ? 0.2 : 1);
@@ -302,6 +318,31 @@ export class Traffic {
   /** Освобождает место: машины в радиусе r уезжают в другой район. */
   clear(x: number, z: number, r: number) {
     for (const c of this.cars) if (Math.hypot(c.x - x, c.z - z) < r) this.spawn(c, x, z, 120, 260);
+  }
+  /** Улицу перекрыли: кто на ней — уезжает, кто собирался — выбирает другую. */
+  vacate(i: number, j: number, di: number, dj: number) {
+    const a = this.map.closed, x = (i + di / 2) * PITCH, z = (j + dj / 2) * PITCH;
+    this.closed = a;
+    for (const c of this.cars) {
+      if (c.x === 9999 || !c.seg) continue;
+      if (Math.abs(c.x - x) < (di ? PITCH / 2 : 11) && Math.abs(c.z - z) < (di ? 11 : PITCH / 2)) this.spawn(c, x, z, 130, 270);
+      else if (a.has(edgeKey(c.i + DX[c.d], c.j + DZ[c.d], c.i + DX[c.d] + DX[c.next], c.j + DZ[c.d] + DZ[c.next]))) this.choose(c);
+    }
+  }
+  /** Авария: самые далёкие от игрока машины стоят разбитыми поперёк улицы. */
+  pileup(x: number, z: number, yaw: number, n: number, p: THREE.Vector3) {
+    const far = this.cars.filter((c) => !c.dyn && c.type < 2 && c.x !== 9999 && Math.hypot(c.x - p.x, c.z - p.z) > 60).sort((a, b) => Math.hypot(b.x - p.x, b.z - p.z) - Math.hypot(a.x - p.x, a.z - p.z)).slice(0, n);
+    const at = [[-1.4, -1.8, 0.7], [1.6, 1.5, 2.5], [-4.8, 6.4, -0.5]], s = Math.sin(yaw), k = Math.cos(yaw);
+    return far.map((c, i) => {
+      const [a, b, t] = at[i];
+      this.release(c);
+      Object.assign(c, { x: x + a * k + b * s, z: z - a * s + b * k, yaw: yaw + t, spin: 0, ox: 0, oz: 0, kx: 0, kz: 0, vx: 0, vz: 0, v: 0 });
+      this.wreck(c);
+      this.dent(c, x, 0.7, z, 1);
+      this.dent(c, c.x + Math.sin(c.yaw) * c.hl, 0.8, c.z + Math.cos(c.yaw) * c.hl, 0.9);
+      c.hurt = 0.95 + i * 0.04;
+      return { x: c.x + Math.sin(c.yaw) * 1.4, z: c.z + Math.cos(c.yaw) * 1.4 };
+    });
   }
   /** Взрыв: машины в радиусе r получают скорость до v м/с от центра. */
   blast(x: number, z: number, r: number, v: number) {

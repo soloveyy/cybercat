@@ -10,6 +10,9 @@ export interface Mound { x: number; z: number; r: number; h: number }
 /** Крыша депо, куда принимают заказы: via — въезд на пандус и его верх. */
 export interface Roof { x: number; z: number; y: number; a: [number, number]; b: [number, number]; via: [number, number][]; side: [number, number] }
 
+/** Имя улицы между двумя перекрёстками, одинаковое в обе стороны. */
+export const edgeKey = (a: number, b: number, c: number, d: number) => (a < c || b < d ? `${a},${b},${c},${d}` : `${c},${d},${a},${b}`);
+
 const CELL = 24;
 
 /** Геометрия города для физики: стены, высота земли, граф дорог. */
@@ -18,6 +21,10 @@ export class CityMap {
   readonly ramps: Ramp[] = [];
   readonly roofs: Roof[] = [];
   readonly mounds: Mound[] = [];
+  /** Стена вдоль Вислы: в финале она становится низким парапетом. */
+  quay: AABB | null = null;
+  /** Перекрытые улицы: маршрут идёт в объезд. */
+  readonly closed = new Set<string>();
   /** Переулок квартала: 'x' — идёт вдоль x, 'z' — вдоль z, '+' — крест. */
   readonly alleys = new Map<string, 'x' | 'z' | '+'>();
   private hash = new Map<number, AABB[]>();
@@ -112,7 +119,7 @@ export class CityMap {
       done[u] = 1;
       const i = Math.floor(u / N) - GRID, j = (u % N) - GRID;
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (!this.hasNode(i + di, j + dj)) continue;
+        if (!this.hasNode(i + di, j + dj) || (this.closed.size && this.closed.has(edgeKey(i, j, i + di, j + dj)))) continue;
         const v = id(i + di, j + dj);
         if (dist[u] + PITCH < dist[v]) (dist[v] = dist[u] + PITCH), (prev[v] = u);
       }

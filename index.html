@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0B0E13" />
     <title>CYBERCAT: Direct Delivery, No Middlemen</title>
-    <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi scooter through rainy night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
+    <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi scooter through night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF6B1A' d='M4 3l7 6h10l7-6v15a12 11 0 0 1-24 0z'/%3E%3Ccircle cx='11' cy='17' r='2.2' fill='%230B0E13'/%3E%3Ccircle cx='21' cy='17' r='2.2' fill='%230B0E13'/%3E%3C/svg%3E" />
   </head>
   <body>
@@ -31,12 +31,17 @@
         <div id="vision"><span class="cap">Night vision <kbd>R</kbd></span><span class="bar"><i id="eye-bar"></i></span></div>
       </div>
       <section id="race" hidden><b><span id="race-place"></span><small id="race-of"></small></b><div><strong id="race-gate"></strong><span id="race-time"></span></div></section>
+      <section id="trial" hidden><strong id="trial-name"></strong><span id="trial-time"></span><b id="trial-score"></b><u aria-hidden="true"><i id="trial-bar"></i></u><small id="trial-goal"></small></section>
+      <section id="boss" hidden><strong>OVERSEER 01</strong><div id="boss-shields" aria-hidden="true"></div><span id="boss-task"></span><div id="boss-lives" role="img"></div></section>
       <div id="ask" hidden><kbd id="ask-key">F</kbd><span id="ask-text"></span></div>
-      <div id="heat" hidden><span>KRAKORP</span><i></i><i></i><i></i><i></i></div>
+      <div id="heat"><div id="pips" hidden><span>KRAKORP</span><i></i><i></i><i></i><i></i></div><div id="wanted" hidden><span id="wanted-text">Wanted</span><b><i id="wanted-bar"></i></b></div></div>
       <div id="eye" hidden><b></b><kbd>E</kbd></div>
       <div id="pop"></div>
       <div id="tags"></div>
+      <div id="says"></div>
       <div id="hint"></div>
+      <div id="radio" hidden><span aria-hidden="true"><i></i><i></i><i></i><i></i></span><b id="radio-name"></b><small id="radio-freq"></small></div>
+      <div id="dj"><b>DJ Midnight</b><p id="dj-text"></p></div>
       <section id="lesson" hidden><div id="lesson-pips"></div><p><span id="lesson-keys"></span><b id="lesson-text"></b></p></section>
     </div>
 
@@ -70,13 +75,15 @@
           <div><dt><kbd>E</kbd></dt><dd>hack drones</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>night vision</dd></div>
           <div><dt><kbd>Q</kbd></dt><dd>purr</dd></div>
-          <div><dt><kbd>F</kbd></dt><dd>race a gang</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>races, trials</dd></div>
           <div><dt><kbd>V</kbd></dt><dd>photo mode</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>look back</dd></div>
+          <div><dt><kbd>T</kbd></dt><dd>radio station</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>sound</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>pause</dd></div>
         </dl>
         <p id="best"></p>
+        <p id="sync" role="status"></p>
       </div>
     </main>
 
@@ -102,16 +109,16 @@
       <div class="sheet wide">
         <p class="stamp">Bank: <b id="bank"></b></p>
         <h2>Garage</h2>
-        <ul id="parts"></ul>
-        <div id="paints" role="group" aria-label="Paint"></div>
-        <p id="cats-cap"></p>
-        <ul id="cats"></ul>
+        <div class="chips" id="g-tabs" role="tablist"><button role="tab" data-tab="up">Upgrades</button><button role="tab" data-tab="look">Looks</button><button role="tab" data-tab="cats">Cats</button></div>
+        <div id="g-up" role="tabpanel"><ul id="parts"></ul></div>
+        <div id="g-look" role="tabpanel" hidden><h3>Paint</h3><div id="paints" class="wear" role="group" aria-label="Paint"></div><h3>Body kit</h3><div id="kits" class="wear" role="group" aria-label="Body kit"></div><h3>Rims</h3><div id="rims" class="wear" role="group" aria-label="Rims"></div><h3>Rim light and underglow</h3><div id="lights" class="wear" role="group" aria-label="Rim light and underglow"></div><h3>Topcase stickers <small id="stick-cap"></small></h3><div id="stickers" class="wear" role="group" aria-label="Topcase stickers"></div><p id="look-tip" role="status"></p></div>
+        <div id="g-cats" role="tabpanel" hidden><p id="cats-cap"></p><ul id="cats"></ul></div>
         <button id="garage-back">Back</button>
       </div>
     </div>
 
     <div id="pause" class="screen" hidden>
-      <div class="sheet"><h2>Paused</h2><div class="row"><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="gfx" class="ghost"></button><button id="quit" class="ghost">End shift</button></div></div>
+      <div class="sheet"><h2>Paused</h2><div class="row"><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="quit" class="ghost">End shift</button></div><div class="row"><button id="gfx" class="ghost"></button><button id="to-radio" class="ghost"></button></div></div>
     </div>
 
     <div id="over" class="screen" hidden>
@@ -121,6 +128,12 @@
         <dl id="stats"></dl>
         <div class="row"><button id="again">Another shift</button><button id="highlights" class="ghost">Highlights</button><button id="over-daily" class="ghost">Daily run</button><button id="over-garage" class="ghost">Garage</button></div>
       </div>
+    </div>
+
+    <div id="ending" hidden>
+      <i id="end-flash"></i>
+      <p id="end-text"></p>
+      <div id="end-card" hidden><p class="stamp">CYBERCAT</p><h2 id="end-title"></h2><p id="end-note"></p><button id="end-go">Keep riding</button></div>
     </div>
 
     <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><button data-key="Enter"><kbd>Enter</kbd> Next</button><button data-key="KeyV"><kbd>V</kbd> Photo</button><button data-key="Escape"><kbd>Esc</kbd> Back</button></p></div>

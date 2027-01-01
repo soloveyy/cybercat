@@ -19,7 +19,7 @@ export class Ground {
         uRefl: { value: refl.matrix },
         uPlayer: { value: new THREE.Vector4() },
         uHead: { value: new THREE.Vector2(0, 1) },
-        uBoost: { value: 0 },
+        uBoost: { value: 0 }, uGlow: { value: new THREE.Color(1, 0.32, 0.05) },
       },
       vertexShader: /* glsl */ `
         varying vec3 vW; varying vec3 vN; varying vec4 vR; uniform mat4 uRefl;
@@ -45,23 +45,11 @@ const lampOf = (id: ZoneId) => `vec3(${DISTRICTS[id].lamp!.map((v) => v.toFixed(
 
 const FRAG = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying vec4 vR;
-uniform sampler2D tRefl, tNoise; uniform float uTime, uBoost, uWet, uRain; uniform vec4 uPlayer; uniform vec2 uHead;
+uniform sampler2D tRefl, tNoise; uniform float uTime, uBoost, uWet; uniform vec3 uGlow; uniform vec4 uPlayer; uniform vec2 uHead;
 ${COMMON}
 float sq(float x){ return x*x; }
 float band(float d, float w, float fw){ return 1.0 - smoothstep(w - fw*.5, w + fw, abs(d)); }
 
-/** Круги от капель: решётка ячеек, в каждой своё кольцо. */
-vec2 ripples(vec2 p){
-  vec2 n = vec2(0.0);
-  for (int k = 0; k < 2; k++) {
-    vec2 q = p*(1.6 + float(k)*1.1) + float(k)*17.3; vec2 id = floor(q), f = fract(q) - .5;
-    float h = hash12(id + float(k)*31.0); float t = fract(uTime*(.9 + h*.5) + h*7.0);
-    vec2 d = f - (vec2(hash12(id+3.1), hash12(id+8.7)) - .5)*.4; float r = length(d);
-    float ring = sin((r - t*.46)*46.0) * smoothstep(.07,.0,abs(r - t*.46)) * (1.0-t)*(1.0-t);
-    n += d/(r+1e-3) * ring;
-  }
-  return n;
-}
 /** Цвет фонаря, стоящего в точке at: по району, а в Старом городе по улице. Пара к lamps() из city.ts. */
 vec3 lampColor(float road, vec2 at){
   if (at.y > ${SOUTH.toFixed(1)}) return at.x > 0.0 ? ${lampOf('kazimierz')} : ${lampOf('podgorze')};
@@ -156,14 +144,13 @@ void main(){
   light += vec3(1.0,.86,.62)*beam*7.5;
   // Подсветка днища.
   float under = exp(-dot(d,d)*.9);
-  light += mix(vec3(1.0,.32,.05), vec3(.05,.7,1.0), uBoost)*under*3.2*uPlayer.w;
+  light += mix(uGlow, vec3(.05,.7,1.0), uBoost)*under*3.2*uPlayer.w;
   float shade = 1.0 - .75*exp(-dot(d,d)*2.6)*uPlayer.w;
 
   vec3 c = alb*light*shade;
 
   // Отражение города: чем суше асфальт, тем сильнее размыто.
-  vec2 rp = ripples(p) * (1.0 - smoothstep(12.0, 34.0, dist)) * min(uRain, 1.7);
-  vec2 nrm = (vec2(nd.r, nd.g) - .5)*mix(.055,.012,puddle) + rp*mix(.004,.022,puddle);
+  vec2 nrm = (vec2(nd.r, nd.g) - .5)*mix(.055,.012,puddle);
   if (water > .5) {
     vec2 a = texture2D(tNoise, p*.02 + uTime*.010).rg - .5, b = texture2D(tNoise, p*.047 - uTime*.016).gr - .5;
     nrm = (a + b)*.085; puddle = .82; gloss = 1.0; alb = vec3(0.0); c = vec3(.001,.003,.006);

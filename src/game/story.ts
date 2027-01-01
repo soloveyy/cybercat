@@ -63,7 +63,7 @@ const STORY: Chapter[] = [
     call: 'ZOFIA: “Courier CE-86. Your presence is requested. Refusal has been scheduled for later.”',
     lines: (f) => ['Courier CE-86. You cost this company eleven percent in one quarter.', f.nowak === 'told' ? 'You gave us the boy. That was efficient. I respect efficiency.' : 'You protected people who could not pay you. I have no field for that value.', 'I am authorised to offer you a salary. No drones, no chases. We take thirty percent.'],
     choices: [
-      { text: 'Direct delivery. No middlemen', flag: ['end', 'free'], reply: 'Noted. Creating field: “dignity”. The hunt will continue, courier. So will the tips.', fx: { cash: 600, heat: 3, paint: 'mirror', note: 'Mirror paint unlocked' } },
+      { text: 'Direct delivery. No middlemen', flag: ['end', 'free'], reply: 'Noted. Creating field: “dignity”. The hunt will continue, courier. So will the tips.', fx: { cash: 600, paint: 'mirror', note: 'Mirror paint unlocked' } },
       { text: 'Where do I sign?', flag: ['end', 'corp'], reply: 'Welcome to the family. Please stop purring, it is not in your contract.', fx: { cash: 1000, note: 'No more drones, 30% commission' } },
     ],
   },
@@ -107,6 +107,7 @@ export class Story {
     return this.calm > 0 || (this.flags.end === 'corp' && !this.off);
   }
   reset() {
+    this.end = null;
     this.calm = 0;
     this.wait = 0;
     this.close();
@@ -188,8 +189,10 @@ export class Story {
     this.heat = f.heat ?? 0;
     if (f.cash) hud.pop(`+${f.cash} zł`, 'big', 'orange');
     if (f.note) hud.pop(f.note, 'mid', 'cyan');
-    if (save.story.step >= STORY.length) hud.hint(this.flags.end === 'free' ? 'The city remembers who delivered. Thanks for riding' : 'Employee of the month. The cat doesn’t look at the mirror');
+    if (save.story.step >= STORY.length) this.end = this.flags.end === 'free' ? 'free' : 'corp';
   }
+  /** История решена: дальше погоня с боссом или концовка. Забирает главный цикл. */
+  end: 'free' | 'corp' | null = null;
   /** Сколько дронов поднять после разговора: забирает главный цикл. */
   heat = 0;
   private close() {

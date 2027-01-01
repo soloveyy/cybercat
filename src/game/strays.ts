@@ -3,7 +3,9 @@ import { PITCH, neonMat } from '../config';
 import { loft, merge } from '../core/geo';
 import { clamp, damp, toAxis, wrapAngle } from '../core/util';
 import type { Game } from './ctx';
+import { TALENT } from './crew';
 import { persist, save } from './save';
+import { DISTRICTS, zoneOf } from '../world/district';
 
 interface Def { id: string; name: string; x: number; z: number; y?: number; a: string; b: string; eye: string }
 const LIST: Def[] = [
@@ -85,8 +87,12 @@ function model(d: Def) {
 /** Бездомные коты: подъехать тихо, помурчать, и кот ваш. */
 export class Strays {
   readonly group = new THREE.Group();
-  /** Последний прирученный едет на кофре. */
+  /** Экипаж едет на кофре. */
   readonly buddy = new THREE.Group();
+  /** Кто сейчас в экипаже. */
+  crew: () => string[] = () => [];
+  onTame: (id: string) => void = () => {};
+  private riders: { head: THREE.Object3D; tail: THREE.Object3D }[] = [];
   private list: Stray[] = [];
   private k = 0;
   private purrT = 0;
@@ -124,7 +130,7 @@ export class Strays {
     return this.off ? 1 : 1 + this.count * 0.02;
   }
   names() {
-    return LIST.map((d) => ({ name: d.name, a: d.a, b: d.b, eye: d.eye, on: save.cats.includes(d.id) }));
+    return LIST.map((d) => ({ id: d.id, name: d.name, a: d.a, b: d.b, eye: d.eye, on: save.cats.includes(d.id), where: `${DISTRICTS[zoneOf(d.x, d.z)].name}${d.y ? ', on a roof' : ''}` }));
   }
   reset() {
     this.k = 0;
@@ -142,14 +148,16 @@ export class Strays {
     s.obj.rotation.set(0, s.yaw, 0);
     s.obj.visible = s.mode === 'sit';
   }
-  private seat() {
+  seat() {
     this.buddy.clear();
-    const d = LIST.find((q) => q.id === save.cats[save.cats.length - 1]);
-    if (!d) return;
-    const m = model(d);
-    m.obj.scale.setScalar(0.76);
-    this.buddy.add(m.obj);
-    this.buddy.userData = { head: m.head, tail: m.tail };
+    const who = this.off ? [] : LIST.filter((q) => this.crew().includes(q.id));
+    this.riders = who.map((d, i) => {
+      const m = model(d), two = who.length > 1;
+      m.obj.scale.setScalar(two ? 0.68 : 0.76);
+      if (two) m.obj.position.x = i ? 0.15 : -0.15;
+      this.buddy.add(m.obj);
+      return m;
+    });
   }
 
   /** Ночное зрение показывает котов на карте издалека. */
@@ -205,11 +213,10 @@ export class Strays {
       if (this.k >= 1) this.tame(here);
     } else this.k = Math.max(0, this.k - dt * 0.7);
     hud.charge('purr', this.k);
-    const b = this.buddy.userData as { head?: THREE.Object3D; tail?: THREE.Object3D };
-    if (b.head && b.tail) {
-      b.head.rotation.set(-0.05, Math.sin(t * 0.7) * 0.8, car.steer * -0.2);
-      b.tail.rotation.y = Math.sin(t * 2.6) * 0.4;
-    }
+    this.riders.forEach((b, i) => {
+      b.head.rotation.set(-0.05, Math.sin(t * (0.7 + i * 0.13) + i * 2) * 0.8, car.steer * -0.2);
+      b.tail.rotation.y = Math.sin(t * 2.6 + i) * 0.4;
+    });
   }
   private tame(s: Stray) {
     const { hud, sound, fx } = this.g;
@@ -218,11 +225,13 @@ export class Strays {
     s.obj.visible = false;
     save.cats.push(s.d.id);
     persist();
+    this.onTame(s.d.id);
     this.seat();
     fx.burst(40, s.x, s.y + 0.5, s.z, 3.5, [4, 0.9, 2.2], 0.05);
     sound.play('meow');
     hud.pop(`${s.d.name} is coming with you`, 'big', 'orange');
-    hud.pop(`Strays ${this.count} of ${STRAYS} · +${this.count * 2}% to every order`, 'mid', 'cyan');
+    hud.pop(TALENT[s.d.id].title, 'mid', 'cyan');
+    hud.hint(`${s.d.name}: ${TALENT[s.d.id].text}. Strays ${this.count} of ${STRAYS}`);
     hud.face('happy', 2.5);
     if (this.count === STRAYS) {
       save.bank += 1500;

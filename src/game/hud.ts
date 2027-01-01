@@ -15,7 +15,9 @@ const FINGER = [
   ['Hold E to hack a drone with the cyber eye, or lose them in the alleys', 'Hold Hack to drop a drone, or lose them in alleys'],
   ['Stop and hold Q: a good purr calms anyone. Leave and you get half pay', 'Stop and hold the purr button to calm the client'],
   ['Hold Space in a turn to drift. Drifting charges your Shift boost', 'Hold Drift in a turn: drifting charges boost'],
-  ['Hold Space', 'Hold Drift'], ['your Shift boost', 'your boost'], ['hold Q:', 'hold the purr button:'], ['Hold E to', 'Hold Hack to'],
+  ['Their bikes don’t fit in alleys and can’t climb roofs. Get out of sight, or ram them', 'Hide in an alley or on a roof, or ram them'],
+  ['Hold E to', 'Hold Hack to'], ['hold E ', 'hold Hack '],
+  ['Hold Space', 'Hold Drift'], ['your Shift boost', 'your boost'], ['hold Q:', 'hold the purr button:'],
 ] as const;
 
 /** Интерфейс поверх сцены: обычные HTML и CSS, карта и портрет — на canvas. */
@@ -29,6 +31,8 @@ export class Hud {
   private v = new THREE.Vector3();
   private prompts = new Map<string, { text: string; key: string }>();
   /** Метки на карте: дроны, соперники, гонки, коты. */
+  /** Перекрытая улица. */
+  closed: [number, number, number, number] | null = null;
   marks: { x: number; z: number; c: string; r: number; edge?: boolean }[] = [];
 
   constructor(private map: CityMap) {
@@ -63,6 +67,10 @@ export class Hud {
     p.append(d);
     d.addEventListener('animationend', () => d.remove());
   }
+  /** Убирает всплывшие слова: начинается что-то важнее. */
+  clear() {
+    $('pop').replaceChildren();
+  }
   addTime(s: number) {
     const e = $('clock-add');
     e.textContent = `+${s} s`;
@@ -84,9 +92,18 @@ export class Hud {
   heat(n: number) {
     if (this.last.heat === String(n)) return;
     this.last.heat = String(n);
-    const e = $('heat');
+    const e = $('pips');
     e.hidden = !n;
     [...e.querySelectorAll('i')].forEach((c, i) => c.classList.toggle('on', i < n));
+  }
+  /** Охрана KRAKORP: терпение города, погоня, прятки, задержание. */
+  wanted(w: { text: string; k: number; mode: 'warn' | 'hunt' | 'hide' | 'bust' } | null) {
+    const e = $('wanted');
+    e.hidden = !w;
+    if (!w) return;
+    this.set('wanted-text', w.text);
+    if (e.dataset.mode !== w.mode) e.dataset.mode = w.mode;
+    $('wanted-bar').style.transform = `scaleX(${clamp(w.k).toFixed(3)})`;
   }
   /** Состояние особого груза в накладной. */
   cargo(c: { label: string; color: string; v: number } | null) {
@@ -135,6 +152,32 @@ export class Hud {
     this.set('race-gate', `Gate ${Math.min(r.gate + 1, r.gates)} of ${r.gates}`);
     this.set('race-time', `${r.time.toFixed(1)} s`);
   }
+  /** Испытание района: счёт, время и ближайшая медаль. */
+  trial(t: { name: string; score: string; time: string; goal: string; k: number; color: string } | null) {
+    $('trial').hidden = !t;
+    $('bill').hidden = !!t;
+    if (!t) return;
+    $('trial').style.setProperty('--a', t.color);
+    this.set('trial-name', t.name);
+    this.set('trial-score', t.score);
+    this.set('trial-time', t.time);
+    this.set('trial-goal', t.goal);
+    $('trial-bar').style.transform = `scaleX(${clamp(t.k).toFixed(3)})`;
+  }
+  /** Погоня с боссом: щиты, жизни кота и что делать. Стоит на месте накладной. */
+  boss(b: { shields: number; lives: number; max: number; task: string; hot: boolean } | null) {
+    $('boss').hidden = !b;
+    $('bill').hidden = !!b;
+    if (!b) return;
+    $('boss').classList.toggle('hot', b.hot);
+    this.set('boss-task', b.task);
+    const k = `${b.shields}|${b.lives}|${b.max}`;
+    if (this.last.boss === k) return;
+    this.last.boss = k;
+    $('boss-shields').innerHTML = [0, 1, 2].map((i) => `<i class="${i < b.shields ? 'on' : ''}"></i>`).join('');
+    $('boss-lives').innerHTML = Array.from({ length: b.max }, (_, i) => `<i class="${i < b.lives ? 'on' : ''}"></i>`).join('');
+    $('boss-lives').setAttribute('aria-label', `${b.lives} of ${b.max} lives`);
+  }
   /** Идёт урок: обычные советы молчат. */
   quiet = false;
   hint(t: string) {
@@ -143,7 +186,7 @@ export class Hud {
     this.set('hint', t);
     // Успели прочитать — и убираем: совет не должен закрывать дорогу.
     this.hintT = 2.4 + t.length * 0.055;
-    $('hint').classList.remove('gone');
+    $('hint').classList.toggle('gone', !t);
   }
   private hintT = 0;
 
@@ -169,7 +212,7 @@ export class Hud {
     this.set('bill-cap', c ? (o.late ? 'Late! The client is furious' : 'Deliver to') : 'Nearest pickup');
     this.set('bill-to', c ? c.client : near.stop.name);
     this.set('bill-item', c ? `Inside: ${c.item}${o.intact < 0.995 ? `. ${Math.round(o.intact * 100)}% intact` : ''}` : `Pick up: ${near.item}${CARGO[near.cargo].label ? `. ${CARGO[near.cargo].label}` : ''}`);
-    const k = c ? clamp(o.left / (o.late ? LATE : c.time)) : 1;
+    const k = c ? clamp(o.left / (o.late ? LATE * o.wait : c.time * o.slack)) : 1;
     $('bill-bar').style.transform = `scaleX(${k.toFixed(3)})`;
     this.set('bill-time', c ? (o.calm ? 'No rush' : `${Math.max(0, o.left).toFixed(1)} s`) : `${Math.round(near.dist)} m trip`);
     this.set('bill-pay', o.late ? `${near.pay} zł, no tips` : `${near.pay} zł + tips`);
@@ -266,10 +309,21 @@ export class Hud {
     g.moveTo(s.pos.x, s.pos.z);
     for (const [x, y] of o.route) g.lineTo(x, y);
     g.stroke();
+    if (this.closed) {
+      const [x0, z0, x1, z1] = this.closed;
+      g.strokeStyle = '#ff3a24';
+      g.lineWidth = 9;
+      g.setLineDash([9, 6]);
+      g.beginPath();
+      g.moveTo(x0, z0);
+      g.lineTo(x1, z1);
+      g.stroke();
+      g.setLineDash([]);
+    }
     g.fillStyle = '#ffffff66';
     for (const c of s.cars) if (Math.abs(c.x - s.pos.x) + Math.abs(c.z - s.pos.z) < 240) g.fillRect(c.x - 2, c.z - 2, 4, 4);
     const m = g.getTransform();
-    const list = o.guide ? [o.guide] : o.current ? [o.current.dest] : o.offers.map((q) => q.stop);
+    const list = o.guide ? (o.guide.name ? [o.guide] : []) : o.current ? [o.current.dest] : o.offers.map((q) => q.stop);
     g.setTransform(1, 0, 0, 1, 0, 0);
     for (const q of this.marks) {
       let x = m.a * q.x + m.c * q.z + m.e, y = m.b * q.x + m.d * q.z + m.f;
@@ -317,7 +371,7 @@ export class Hud {
 
   private drawTags(s: { pos: THREE.Vector3; cam: THREE.PerspectiveCamera }, o: Orders) {
     const goal = o.target(s.pos);
-    const list = o.guide ? [{ s: o.guide, n: 'Gate' }] : o.current ? [{ s: o.current.dest, n: o.current.dest.y ? 'Client on the roof' : 'Client' }] : o.offers.map((q) => ({ s: q.stop, n: `${q.story !== undefined ? `★ ${q.client} · ` : ''}${q.pay} zł${CARGO[q.cargo].label ? ` · ${CARGO[q.cargo].label}` : ''}` }));
+    const list = o.guide ? (o.guide.name ? [{ s: o.guide, n: o.guide.name }] : []) : o.current ? [{ s: o.current.dest, n: o.current.dest.y ? 'Client on the roof' : 'Client' }] : o.offers.map((q) => ({ s: q.stop, n: `${q.story !== undefined ? `★ ${q.client} · ` : ''}${q.pay} zł${CARGO[q.cargo].label ? ` · ${CARGO[q.cargo].label}` : ''}` }));
     const slim = innerWidth < 520, low = innerHeight < 520 || slim, tiny = innerHeight < 340 && !slim, high = low ? 22 : 31, put: [number, number, number][] = [];
     // Первой ставим метку цели, остальные уступают ей место.
     const order = this.tags.map((_, i) => i).sort((a, b) => Number(list[b]?.s === goal) - Number(list[a]?.s === goal) || a - b);

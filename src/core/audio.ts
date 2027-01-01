@@ -1,7 +1,8 @@
+import { STATIONS, type Station, type StationId, type Synth } from './stations';
 import { clamp } from './util';
 
-/** Весь звук синтезируется: мотор, шины, дождь, эффекты и дарксинт-луп. */
-export type SoundName = 'scan' | 'unscan' | 'grump' | 'purr' | 'meow' | 'hiss' | 'blip' | 'thunder' | 'gate' | 'beep' | 'siren' | 'lock' | 'emp' | 'hack' | 'hacked' | 'boom' | 'glass' | 'thud' | 'pickup' | 'deliver' | 'fail' | 'crash' | 'near' | 'turbo' | 'jump' | 'land' | 'tick' | 'honk' | 'ui';
+/** Весь звук синтезируется: мотор, шины, ветер, эффекты и радио. */
+export type SoundName = 'missile' | 'laser' | 'scan' | 'unscan' | 'grump' | 'purr' | 'meow' | 'hiss' | 'blip' | 'thunder' | 'gate' | 'beep' | 'siren' | 'wail' | 'bell' | 'horn' | 'lock' | 'emp' | 'hack' | 'hacked' | 'boom' | 'glass' | 'thud' | 'pickup' | 'deliver' | 'fail' | 'crash' | 'near' | 'turbo' | 'jump' | 'land' | 'tick' | 'honk' | 'ui';
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -10,7 +11,6 @@ export class Sound {
   private eng!: { a: OscillatorNode; b: OscillatorNode; w: OscillatorNode; g: GainNode; wg: GainNode; f: BiquadFilterNode };
   private skid!: GainNode;
   private wind!: GainNode;
-  private rain!: GainNode;
   private windF!: BiquadFilterNode;
   private duck!: BiquadFilterNode;
   private step = 0;
@@ -68,11 +68,13 @@ export class Sound {
       s.start();
       return [bg, bf] as const;
     };
-    this.rain = loop('highpass', 5200, 0.4, 0.016)[0];
     loop('lowpass', 210, 0.6, 0.05); // гул города
     this.skid = loop('bandpass', 1500, 1.4, 0)[0];
     [this.wind, this.windF] = loop('bandpass', 700, 0.5, 0);
     this.next = c.currentTime + 0.1;
+  }
+  wake() {
+    if (this.ctx && this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
   }
   toggle() {
     this.muted = !this.muted;
@@ -84,7 +86,7 @@ export class Sound {
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
   }
 
-  update(s: { speed: number; throttle: number; boost: boolean; slip: number; drift: boolean; active: boolean; rain: number }) {
+  update(s: { speed: number; throttle: number; boost: boolean; slip: number; drift: boolean; active: boolean }) {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     const t = c.currentTime, k = clamp(s.speed / 47), set = (p: AudioParam, v: number, q = 0.05) => p.setTargetAtTime(v, t, q);
@@ -97,7 +99,6 @@ export class Sound {
     set(this.eng.g.gain, s.active ? 0.05 + s.throttle * 0.045 + (s.boost ? 0.05 : 0) : 0.012);
     set(this.eng.wg.gain, s.active ? 0.004 + k * 0.015 : 0);
     set(this.skid.gain, s.drift ? clamp(Math.abs(s.slip) * 0.5, 0, 0.13) : 0);
-    set(this.rain.gain, s.rain * 0.016, 0.4);
     set(this.wind.gain, k * k * 0.16);
     set(this.windF.frequency, 500 + k * 1300);
     set(this.duck.frequency, s.active ? (s.boost ? 14000 : 7500) : 800, 0.25);
@@ -141,24 +142,35 @@ export class Sound {
     s.stop(t + d + 0.05);
   }
 
-  /** 112 ударов в минуту, ля минор: бас-арпеджио, бочка, хлопок, пэды, колокольчики. */
+  /** Станция, которая сейчас играет, и накал погони: с ним растут темп и ударные. */
+  private station: Station | null = STATIONS.old;
+  heat = 0;
+  private bar = 0;
+  /** Переключает станцию: шорох настройки, и новая музыка с первого такта. null — тишина. */
+  tune(id: StationId | null) {
+    const s = id ? STATIONS[id] : null;
+    if (s === this.station) return;
+    this.station = s;
+    const t = this.now();
+    this.step = this.bar = 0;
+    if (t < 0) return;
+    this.next = t + 0.42;
+    this.hiss(t, 0.16, 0.4, 'bandpass', 1900);
+    for (let i = 0; i < 3; i++) this.tone('sine', 500 + Math.random() * 1800, 900 + Math.random() * 2400, t + i * 0.12, 0.02, 0.03, 0.12);
+  }
+  /** Ведущий говорит: музыка уходит на второй план. */
+  private synth: Synth = {
+    tone: (type, f0, f1, t, a, peak, d, cut = 0) => this.tone(type, f0, f1, t, a, peak, d, this.music, cut),
+    hiss: (t, peak, d, type, freq) => this.hiss(t, peak, d, type, freq, this.music),
+  };
   private sequence(now: number) {
-    const S = 60 / 112 / 4, hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+    const s = this.station;
+    if (!s) return;
     if (this.next < now - 0.5) this.next = now + 0.05;
     while (this.next < now + 0.16) {
-      const t = this.next, i = this.step % 16, bar = Math.floor(this.step / 16) % 8;
-      const root = [33, 33, 29, 29, 26, 26, 28, 31][bar];
-      const minor = [1, 1, 0, 0, 1, 1, 1, 0][bar];
-      if (i % 4 === 0) this.tone('sine', 150, 42, t, 0.002, 0.95, 0.2, this.music);
-      if (i % 8 === 4) this.hiss(t, 0.42, 0.16, 'bandpass', 1700, this.music);
-      if (i % 2 === 1 || i % 4 === 2) this.hiss(t, i % 4 === 2 ? 0.16 : 0.07, i % 4 === 2 ? 0.09 : 0.03, 'highpass', 8200, this.music);
-      const arp = [0, 0, 12, 0, 0, 7, 12, 0, 0, 0, 12, 10, 0, 7, 12, 15][i];
-      if (i % 4) this.tone('sawtooth', hz(root + arp), hz(root + arp), t, 0.004, 0.3, 0.13, this.music, 900 + 700 * Math.sin(this.step * 0.05) + (i % 4 === 2 ? 700 : 0));
-      if (i === 0)
-        for (const n of [24, 24 + (minor ? 3 : 4), 31, 36])
-          for (const d of [-0.07, 0.07]) this.tone('sawtooth', hz(root + n + d), hz(root + n + d), t, 0.35, 0.035, S * 15, this.music, 1600);
-      const mel = [[0, 0], [3, 3], [6, 7], [10, 10], [12, 7]].find((m) => m[0] === i);
-      if (bar % 4 > 1 && mel) this.tone('square', hz(root + 36 + mel[1]), hz(root + 36 + mel[1]), t, 0.004, 0.06, 0.32, this.music, 3200);
+      const S = 60 / (s.bpm * (1 + this.heat * 0.16)) / 4, i = this.step % 16;
+      s.play(this.synth, i, this.bar, this.next + (i % 2 ? (s.swing ?? 0) * S : 0), S, this.heat);
+      if (i === 15) this.bar++;
       this.step++;
       this.next += S;
     }
@@ -192,11 +204,16 @@ export class Sound {
     if (k === 'gate') seq([784, 1175], 0.06, 0.09, 0.14);
     if (k === 'beep') this.tone('square', 900 * p + 300, 900 * p + 300, t, 0.002, 0.07, 0.06);
     if (k === 'siren') for (let i = 0; i < 3; i++) this.tone('sawtooth', 520, 780, t + i * 0.28, 0.03, 0.07, 0.2, this.master, 2600);
+    if (k === 'bell') for (const d of [0, 0.19]) for (const [f, a] of [[1244, 0.11], [2490, 0.05], [3390, 0.03]]) this.tone('sine', f, f * 0.995, t + d, 0.002, a * p, 0.55);
+    if (k === 'horn') for (const f of [98, 123.5, 147]) this.tone('sawtooth', f * 0.98, f, t, 0.18, 0.075 * p, 1.7, this.master, 520);
+    if (k === 'wail') this.tone('triangle', 610, 990, t, 0.05, 0.075 * p, 0.62, this.master, 2400), this.tone('triangle', 990, 610, t + 0.6, 0.05, 0.075 * p, 0.62, this.master, 2400);
     if (k === 'lock') for (let i = 0; i < 4; i++) this.tone('square', 1480, 1480, t + i * 0.09, 0.002, 0.07, 0.04);
     if (k === 'emp') this.tone('sawtooth', 1400, 50, t, 0.004, 0.3, 0.6, this.master, 5000), this.hiss(t, 0.35, 0.5, 'bandpass', 3000);
     if (k === 'hack') this.tone('square', 600 + p * 900, 900 + p * 1100, t, 0.002, 0.045, 0.04);
     if (k === 'hacked') seq([988, 1319, 1976], 0.06, 0.09, 0.18);
     if (k === 'boom') this.tone('sine', 110, 28, t, 0.003, 0.9 * p, 0.7), this.hiss(t, 0.7 * p, 0.8, 'lowpass', 1400), this.hiss(t, 0.25 * p, 0.25, 'highpass', 3000);
+    if (k === 'missile') this.hiss(t, 0.32, 0.9, 'bandpass', 1300), this.tone('sawtooth', 900, 180, t, 0.01, 0.07, 0.8, this.master, 3200);
+    if (k === 'laser') this.tone('sawtooth', 2400, 320, t, 0.01, 0.12, 0.55, this.master, 7000), this.tone('square', 90, 60, t, 0.01, 0.16, 0.6, this.master, 900), this.hiss(t, 0.25, 0.6, 'highpass', 3000);
     if (k === 'thud') this.tone('sine', 210, 70, t, 0.002, 0.4 * p, 0.12), this.hiss(t, 0.22 * p, 0.09, 'bandpass', 1100);
     if (k === 'glass') {
       this.hiss(t, 0.5 * p, 0.5, 'highpass', 4200);

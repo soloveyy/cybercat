@@ -8,7 +8,7 @@ export const shared = {
   uAtm: { value: new THREE.Vector3() },
   uFogK: { value: 1 },
   uWet: { value: 1 },
-  uRain: { value: 1 },
+  uCloud: { value: 1 },
 };
 
 /** Небо и туман считаются одной функцией, поэтому дальние дома растворяются в небе без шва. */

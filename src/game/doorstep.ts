@@ -152,6 +152,8 @@ const PATIENCE = 6;
 export class Doorstep {
   readonly group = new THREE.Group();
   calmed = 0;
+  /** Во сколько раз быстрее успокаиваются клиенты. */
+  soft = 1;
   private who: ReturnType<typeof person> | null = null;
   private at: Offer | null = null;
   private phase: Phase = 'wait';
@@ -219,7 +221,7 @@ export class Doorstep {
     const slow = car.speed < 4, purr = here && slow && input.purr && !fallen;
     hud.prompt('calm', here ? (slow ? 'Hold to purr to the client' : 'Stop to calm the client') : '', slow ? 'Q' : '');
     if (purr) {
-      this.k += dt / 1.5;
+      this.k += (dt / 1.5) * this.soft;
       this.purrT -= dt;
       if (this.purrT <= 0) (this.purrT = 0.044), sound.play('purr', 0.6 + this.k * 0.5);
       if (Math.random() < dt * 16) fx.emit(this.spot.x + (Math.random() - 0.5) * 0.6, this.y + 1.5, this.spot.z + (Math.random() - 0.5) * 0.6, 0, 0.9, 0, 3.2, 0.7, 1.7, 0.9, 0.08, -0.4);

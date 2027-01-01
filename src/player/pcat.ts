@@ -6,20 +6,13 @@ import { bake, loft } from '../core/geo';
 import { glowMaterial } from '../render/glsl';
 import { catLogo } from '../world/signs';
 import { armorMaterial } from './materials';
+import { buildKit, buildRim, buildUpgrades } from './kits';
+import { drawSticker, LIGHTS, type Look, STICKERS_MAX, STOCK } from './looks';
+import { LIVERY, PAINTS } from './paints';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const glow = neonMat;
 const CYAN = new THREE.Color(HEX.cyan);
-
-export interface Paint { name: string; price: number; body: number; metal: number; trim: string; seam: string }
-export const PAINTS: Record<string, Paint> = {
-  ember: { name: 'Ember', price: 0, body: 0x0c0d11, metal: 0.55, trim: HEX.ember, seam: HEX.ember },
-  vistula: { name: 'Vistula', price: 300, body: 0x0b1f4d, metal: 0.6, trim: '#00b4ff', seam: HEX.cyan },
-  sakura: { name: 'Sakura', price: 450, body: 0xe6dfe8, metal: 0.2, trim: '#ff3fa4', seam: '#ff4fd8' },
-  toxic: { name: 'Toxic', price: 450, body: 0x11180d, metal: 0.5, trim: '#8dff1f', seam: '#8dff1f' },
-  wawel: { name: 'Wawel', price: 700, body: 0x5a3206, metal: 1, trim: '#ffc247', seam: HEX.amber },
-  mirror: { name: 'Mirror', price: 900, body: 0xcfd6e0, metal: 1, trim: '#e0142c', seam: '#ff2d3f' },
-};
 
 /** Макси-скутер CE-86 «PCAT»: собственный дизайн, фары — кошачьи глаза, сзади кофр службы. */
 export class Pcat {
@@ -37,8 +30,19 @@ export class Pcat {
   private seamMat = new THREE.MeshBasicMaterial();
   private logoMat!: THREE.MeshBasicMaterial;
   readonly seamCol = new THREE.Color();
+  /** Свет под скутером и на ободах. */
+  readonly glowCol = new THREE.Color();
+  private lightId = STOCK.light;
+  private mats!: Record<'paint' | 'panel' | 'trim' | 'dark' | 'chrome' | 'seam' | 'light', THREE.Material>;
+  /** Сменные части: диски, обвес на раме и на руле, наклейки. */
+  private rims: THREE.Group[] = [];
+  private kit = new THREE.Group();
+  private kitBars = new THREE.Group();
+  private decals = new THREE.Group();
+  private worn = '';
+  private hue = 0;
 
-  constructor(look = 'ember', private brand: [string, string, string] = ['BEZPOSREDNIK', 'DIRECT DELIVERY · NO MIDDLEMEN', HEX.ember]) {
+  constructor(look = 'ember', private brand: [string, string, string] = ['BEZPOSREDNIK', 'DIRECT DELIVERY · NO MIDDLEMEN', HEX.ember], private custom = false) {
     const paint = (this.body = new THREE.MeshPhysicalMaterial({ color: 0x0c0d11, metalness: 0.55, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12 }));
     const panel = armorMaterial(1.2, 1.4, 5, 5);
     const orange = (this.trimMat = new THREE.MeshPhysicalMaterial({ color: HEX.ember, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.1 }));
@@ -46,6 +50,7 @@ export class Pcat {
     const chrome = new THREE.MeshStandardMaterial({ color: 0x8b8f98, metalness: 1, roughness: 0.22 });
     const leather = new THREE.MeshStandardMaterial({ color: 0x121215, metalness: 0.05, roughness: 0.62 });
     const seam = this.seamMat, cyan = glow(HEX.cyan, 3.2);
+    this.mats = { paint, panel, trim: orange, dark, chrome, seam, light: this.rimMat };
     const G = this.group;
     const add = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D = G, x = 0, y = 0, z = 0) => {
       const o = new THREE.Mesh(g, m);
@@ -85,11 +90,10 @@ export class Pcat {
         w.add(ring);
       });
       w.add(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.13, 20).rotateZ(Math.PI / 2), chrome));
-      for (let k = 0; k < 5; k++) {
-        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.036).translate(0, 0.095, 0), chrome);
-        sp.rotation.x = (k / 5) * Math.PI * 2;
-        w.add(sp);
-      }
+      const rim = new THREE.Group();
+      this.rims.push(rim);
+      w.add(rim);
+      buildRim(rim, STOCK.rims, this.mats);
       w.position.set(0, R, z);
       this.wheels.push(w);
       if (z < 0) G.add(w);
@@ -200,21 +204,69 @@ export class Pcat {
       f.rotation.x = 0.12;
       this.flames.push(f);
     }
-    for (const w of this.wheels) bake(w);
-    bake(B, this.wheels);
-    bake(G, [B, ...this.wheels, ...this.flames]);
+    // Чужие скутеры не переодеваются: их диски вклеиваем в колесо.
+    this.wheels.forEach((w, i) => bake(w, custom ? [this.rims[i]] : []));
+    if (custom) {
+      G.add(this.kit, this.decals);
+      B.add(this.kitBars);
+    }
+    bake(B, [...this.wheels, this.kitBars]);
+    bake(G, [B, ...this.wheels, ...this.flames, this.kit, this.decals]);
     G.traverse((o) => (o.frustumCulled = false));
     this.setPaint(look);
   }
 
   setPaint(id: string) {
-    const p = PAINTS[id] ?? PAINTS.ember;
+    const p = PAINTS[id] ?? LIVERY[id] ?? PAINTS.ember;
     this.body.color.set(p.body);
     this.body.metalness = p.metal;
     this.trimMat.color.set(p.trim);
     this.seamCol.set(p.seam);
     this.seamMat.color.copy(this.seamCol).multiplyScalar(3.4);
     this.logoMat.color.set(p.trim).multiplyScalar(1.7);
+  }
+
+  /** Переодеть скутер: обвес, диски, подсветка, наклейки и то, что видно от улучшений. */
+  setLook(l: Look, lv: Record<string, number>) {
+    this.lightId = l.light;
+    const key = JSON.stringify([l.kit, l.rims, l.stickers, lv]);
+    if (!this.custom || key === this.worn) return;
+    this.worn = key;
+    const wipe = (o: THREE.Object3D) => {
+      for (const c of [...o.children]) if (c instanceof THREE.Mesh) c.geometry.dispose(), c.removeFromParent();
+    };
+    for (const r of this.rims) wipe(r), buildRim(r, l.rims, this.mats), bake(r);
+    wipe(this.kit), wipe(this.kitBars);
+    buildKit(l.kit, this.kit, this.kitBars, this.mats);
+    buildUpgrades(lv, this.kit, this.kitBars, this.mats);
+    bake(this.kit), bake(this.kitBars);
+    this.stick(l.stickers);
+  }
+  private stickerTex: THREE.CanvasTexture[] = [];
+  /** Наклейки по углам кофра, сзади и с боков. */
+  private stick(ids: string[]) {
+    for (const c of [...this.decals.children] as THREE.Mesh[]) c.geometry.dispose(), (c.material as THREE.Material).dispose(), c.removeFromParent();
+    for (const t of this.stickerTex.splice(0)) t.dispose();
+    if (!ids.length) return;
+    const W = 0.425, H = 0.295, D = 0.325, spot = [[0.165, 0.2, -0.22], [0.845, 0.8, 0.16], [0.845, 0.2, 0.2], [0.165, 0.8, -0.12]];
+    const sheet = (w: number) => {
+      const [c, g] = canvas(1024, 712), px = 712 / H;
+      ids.slice(0, STICKERS_MAX).forEach((id, k) => drawSticker(g, id, spot[k][0] * 1024, spot[k][1] * 712, 0.052 * px, spot[k][2], (1024 / w) / px));
+      const t = canvasTexture(c);
+      this.stickerTex.push(t);
+      return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, alphaTest: 0.3, polygonOffset: true, polygonOffsetFactor: -2 });
+    };
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), sheet(W));
+    back.position.set(0, 1.004, -1.0045);
+    back.rotation.y = Math.PI;
+    this.decals.add(back);
+    const m = sheet(D);
+    for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(D, H), m);
+      p.position.set(s * 0.2545, 1.004, -0.8);
+      p.rotation.y = (s * Math.PI) / 2;
+      this.decals.add(p);
+    }
   }
 
   private logoMesh(hex: string, r: number) {
@@ -289,7 +341,12 @@ export class Pcat {
     for (const w of this.wheels) w.rotation.x += (s.speed / 0.265) * dt;
     this.bars.rotation.y = -s.steer * 0.16;
     this.brake.color.setRGB(s.brake ? 11 : 4, s.brake ? 0.7 : 0.25, 0.12);
-    this.rimMat.color.copy(this.seamCol).lerp(CYAN, s.boost).multiplyScalar(3.2);
+    const hex = LIGHTS[this.lightId]?.hex;
+    this.hue = (this.hue + dt * 0.12) % 1;
+    if (hex === 'prism') this.glowCol.setHSL(this.hue, 1, 0.55);
+    else if (hex) this.glowCol.set(hex);
+    else this.glowCol.copy(this.seamCol);
+    this.rimMat.color.copy(this.glowCol).lerp(CYAN, s.boost).multiplyScalar(3.2);
     this.flameMat.uniforms.uPow.value = s.boost;
     for (const f of this.flames) f.scale.set(1 + s.boost * 0.5, 1 + s.boost * 0.5, 0.05 + s.boost * (1.0 + Math.random() * 0.25));
   }

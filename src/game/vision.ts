@@ -15,6 +15,9 @@ const WORTH = 14;
 export class Vision {
   charge = 1;
   on = false;
+  /** Помощники: проводник по переулкам и кот с ночными глазами. */
+  guide = false;
+  keen = false;
   /** Сила картинки: 0–1. */
   k = 0;
   /** Радиус волны на экране. */
@@ -37,7 +40,7 @@ export class Vision {
     this.ring.layers.set(NO_REFLECT);
     this.ring.frustumCulled = false;
     this.ring.visible = false;
-    g.orders.scout = (p, t, usual) => (this.on ? this.route(p, t, usual) : null);
+    g.orders.scout = (p, t, usual) => (this.on || this.guide ? this.route(p, t, usual) : null);
   }
   reset() {
     this.on = false;
@@ -82,14 +85,14 @@ export class Vision {
     const { input, hud, car, fallen } = this.g;
     if (input.hit('KeyR') && !fallen) this.toggle();
     if (this.on) {
-      this.charge = Math.max(0, this.charge - dt / LAST);
+      this.charge = Math.max(0, this.charge - dt / (this.keen ? LAST * 1.6 : LAST));
       if (this.report && this.asked) {
         this.report = false;
         hud.pop(this.saved ? `Shortcut found: −${Math.round(this.saved)} m` : 'Already on the shortest route', 'mid', 'cyan');
         if (this.saved && !this.told) hud.hint('Orange arrows cut through alleys and squares'), (this.told = true);
       }
       if (!this.charge) this.toggle();
-    } else this.charge = Math.min(1, this.charge + dt / REFILL);
+    } else this.charge = Math.min(1, this.charge + (dt / REFILL) * (this.keen ? 2 : 1));
     this.k = damp(this.k, this.on ? 1 : 0, this.on ? 14 : 5, dt);
     this.scan = Math.min(9, this.scan + dt * 1.9);
     // Та же волна в мире: бежит по улицам от кота.
