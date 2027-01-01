@@ -1,9 +1,11 @@
 import { HEX } from '../config';
 import { canvas } from '../core/util';
+import { type Dict, T } from '../i18n';
 import { PAINTS } from './paints';
 
-/** Внешность скутера: на езду не влияет. win — вещь не купить, её дают за это дело. */
-export interface Item { name: string; price: number; win?: string }
+/** Внешность скутера: на езду не влияет. win — вещь не купить, её дают за дело из T.wins. Названия — в T.items. */
+export interface Item { price: number; win?: true }
+type Shelf<K extends string, I = Item> = Record<Extract<keyof Dict['items'], `${K}:${string}`>, I>;
 export type Slot = 'kit' | 'rims' | 'light';
 export interface Look { kit: string; rims: string; light: string; stickers: string[] }
 export const STOCK: Look = { kit: 'kit:stock', rims: 'rims:stock', light: 'light:paint', stickers: [] };
@@ -11,40 +13,40 @@ export const STOCK: Look = { kit: 'kit:stock', rims: 'rims:stock', light: 'light
 export const STICKERS_MAX = 4;
 
 export const KITS: Record<string, Item> = {
-  'kit:stock': { name: 'Stock', price: 0 },
-  'kit:cage': { name: 'Crash bars', price: 280 },
-  'kit:aero': { name: 'Aero', price: 460 },
-  'kit:tomcat': { name: 'Tomcat', price: 680 },
-};
+  'kit:stock': { price: 0 },
+  'kit:cage': { price: 280 },
+  'kit:aero': { price: 460 },
+  'kit:tomcat': { price: 680 },
+} satisfies Shelf<'kit'>;
 export const RIMS: Record<string, Item> = {
-  'rims:stock': { name: 'Five spoke', price: 0 },
-  'rims:turbine': { name: 'Turbine', price: 220 },
-  'rims:disc': { name: 'Full disc', price: 320 },
-  'rims:paw': { name: 'Paws', price: 440 },
-};
+  'rims:stock': { price: 0 },
+  'rims:turbine': { price: 220 },
+  'rims:disc': { price: 320 },
+  'rims:paw': { price: 440 },
+} satisfies Shelf<'rims'>;
 /** Пустой цвет — как у краски, prism переливается. */
 export const LIGHTS: Record<string, Item & { hex: string }> = {
-  'light:paint': { name: 'Match paint', price: 0, hex: '' },
-  'light:ice': { name: 'Ice', price: 140, hex: HEX.cyan },
-  'light:rose': { name: 'Rose', price: 140, hex: '#ff2fa8' },
-  'light:acid': { name: 'Acid', price: 140, hex: '#8dff1f' },
-  'light:gold': { name: 'Gold', price: 140, hex: '#ffb020' },
-  'light:violet': { name: 'Violet', price: 140, hex: '#7a3cff' },
-  'light:prism': { name: 'Prism', price: 520, hex: 'prism' },
-};
+  'light:paint': { price: 0, hex: '' },
+  'light:ice': { price: 140, hex: HEX.cyan },
+  'light:rose': { price: 140, hex: '#ff2fa8' },
+  'light:acid': { price: 140, hex: '#8dff1f' },
+  'light:gold': { price: 140, hex: '#ffb020' },
+  'light:violet': { price: 140, hex: '#7a3cff' },
+  'light:prism': { price: 520, hex: 'prism' },
+} satisfies Shelf<'light', Item & { hex: string }>;
 export const STICKERS: Record<string, Item> = {
-  'sticker:paw': { name: 'Paw', price: 60 },
-  'sticker:bolt': { name: 'Bolt', price: 60 },
-  'sticker:fish': { name: 'Fishbone', price: 60 },
-  'sticker:pierog': { name: 'Pieróg', price: 90 },
-  'sticker:lantern': { name: 'Lantern', price: 0, win: 'Silver in the Kazimierz drift night' },
-  'sticker:mound': { name: 'Mound', price: 0, win: 'Silver in the Podgórze mound jump' },
-  'sticker:gear': { name: 'Gear', price: 0, win: 'Silver in the Nowa Huta works sprint' },
-  'sticker:trumpet': { name: 'Trumpet', price: 0, win: 'Silver in the Old Town traffic run' },
-};
-export const itemOf = (id: string): Item | undefined => PAINTS[id] ?? KITS[id] ?? RIMS[id] ?? LIGHTS[id] ?? STICKERS[id];
-/** Как назвать приз игроку. */
-export const nameOf = (id: string) => `${itemOf(id)?.name ?? id} ${id.startsWith('sticker:') ? 'sticker' : id.startsWith('light:') ? 'light' : id.startsWith('rims:') ? 'rims' : id.startsWith('kit:') ? 'body kit' : 'paint'}`;
+  'sticker:paw': { price: 60 },
+  'sticker:bolt': { price: 60 },
+  'sticker:fish': { price: 60 },
+  'sticker:pierog': { price: 90 },
+  'sticker:lantern': { price: 0, win: true },
+  'sticker:mound': { price: 0, win: true },
+  'sticker:gear': { price: 0, win: true },
+  'sticker:trumpet': { price: 0, win: true },
+} satisfies Shelf<'sticker'>;
+export const itemName = (id: string) => T.items[id as keyof Dict['items']];
+/** Как назвать приз игроку: «наклейка …», «лак …». У красок в номере нет приставки. */
+export const nameOf = (id: string) => T.kinds[(id.includes(':') ? id.slice(0, id.indexOf(':')) : 'paint') as keyof Dict['kinds']](itemName(id));
 
 type Ctx = CanvasRenderingContext2D;
 /** Рисунки в квадрате от -1 до 1. Каждый сначала целиком задаёт контур: по нему идёт белая кайма. */

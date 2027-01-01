@@ -19,14 +19,16 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi scooter through night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF6B1A' d='M4 3l7 6h10l7-6v15a12 11 0 0 1-24 0z'/%3E%3Ccircle cx='11' cy='17' r='2.2' fill='%230B0E13'/%3E%3Ccircle cx='21' cy='17' r='2.2' fill='%230B0E13'/%3E%3C/svg%3E" />
+    <!-- Язык известен ещё до загрузки игры: тот же выбор, что в game/save.ts, чтобы заставка была сразу на нём. -->
+    <script>try{var l=(JSON.parse(localStorage.getItem('cybercat.save')||'{}')||{}).lang}catch(e){}l=l||(navigator.language||'').slice(0,2).toLowerCase();document.documentElement.lang=l=='pl'||l=='uk'?l:'en'</script>
   </head>
   <body>
     <div id="stage"></div>
 
     <div id="hud" aria-live="off">
-      <div class="clock"><span class="cap">Shift</span><b id="clock">60</b><i id="clock-add"></i></div>
+      <div class="clock"><span class="cap" data-t="clock"></span><b id="clock">60</b><i id="clock-add"></i></div>
       <div class="cash">
-        <span class="cap">Earned</span><b><span id="cash">0</span> <small>zł</small></b>
+        <span class="cap" data-t="earned"></span><b><span id="cash">0</span> <small role="img" data-aria="coins">&#xE000;</small></b>
         <span id="combo"></span><span id="vs" hidden></span>
       </div>
       <section id="bill">
@@ -37,16 +39,16 @@
       </section>
       <canvas id="map" width="440" height="440"></canvas>
       <div class="speed">
-        <b id="speed">0</b><span class="cap">km/h</span>
+        <b id="speed">0</b><span class="cap" data-t="kmh"></span>
         <div id="boost"></div>
-        <span class="cap boost-cap">Boost <kbd>Shift</kbd></span>
-        <div id="vision"><span class="cap">Night vision <kbd>R</kbd></span><span class="bar"><i id="eye-bar"></i></span></div>
+        <span class="cap boost-cap"><span data-t="boost"></span> <kbd>Shift</kbd></span>
+        <div id="vision"><span class="cap"><span data-t="vision"></span> <kbd>R</kbd></span><span class="bar"><i id="eye-bar"></i></span></div>
       </div>
       <section id="race" hidden><b><span id="race-place"></span><small id="race-of"></small></b><div><strong id="race-gate"></strong><span id="race-time"></span></div></section>
       <section id="trial" hidden><strong id="trial-name"></strong><span id="trial-time"></span><b id="trial-score"></b><u aria-hidden="true"><i id="trial-bar"></i></u><small id="trial-goal"></small></section>
       <section id="boss" hidden><strong>OVERSEER 01</strong><div id="boss-shields" aria-hidden="true"></div><span id="boss-task"></span><div id="boss-lives" role="img"></div></section>
       <div id="ask" hidden><kbd id="ask-key">F</kbd><span id="ask-text"></span></div>
-      <div id="heat"><div id="pips" hidden><span>KRAKORP</span><i></i><i></i><i></i><i></i></div><div id="wanted" hidden><span id="wanted-text">Wanted</span><b><i id="wanted-bar"></i></b></div></div>
+      <div id="heat"><div id="pips" hidden><span>KRAKORP</span><i></i><i></i><i></i><i></i></div><div id="wanted" hidden><span id="wanted-text"></span><b><i id="wanted-bar"></i></b></div></div>
       <div id="eye" hidden><b></b><kbd>E</kbd></div>
       <div id="pop"></div>
       <div id="tags"></div>
@@ -59,14 +61,14 @@
 
     <div id="touch" hidden>
       <div id="stick"><i></i></div>
-      <nav><button data-key="Escape" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16" /></svg></button><button data-key="KeyV" aria-label="Photo mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /></svg></button></nav>
-      <button id="pad-boost" data-hold="ShiftLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" /></svg>Boost</button>
-      <button id="pad-drift" data-hold="Space"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c0-9 5-14 14-14M13 2l5 4-5 4" /></svg>Drift</button>
-      <button id="pad-brake" data-hold="KeyS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>Brake</button>
-      <button id="pad-eye" data-hold="KeyR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></svg>Night</button>
-      <button id="pad-hack" data-hold="KeyE" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z" /></svg>Hack</button>
+      <nav><button data-key="Escape" data-aria="pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16" /></svg></button><button data-key="KeyV" data-aria="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /></svg></button></nav>
+      <button id="pad-boost" data-hold="ShiftLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" /></svg><span data-t="padBoost"></span></button>
+      <button id="pad-drift" data-hold="Space"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c0-9 5-14 14-14M13 2l5 4-5 4" /></svg><span data-t="padDrift"></span></button>
+      <button id="pad-brake" data-hold="KeyS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg><span data-t="padBrake"></span></button>
+      <button id="pad-eye" data-hold="KeyR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></svg><span data-t="padNight"></span></button>
+      <button id="pad-hack" data-hold="KeyE" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z" /></svg><span data-t="padHack"></span></button>
     </div>
-    <div id="turn"><b>Turn your phone sideways</b><span>The cat needs the whole road.</span><button id="tall" class="ghost">Play upright</button></div>
+    <div id="turn"><b data-t="turn"></b><span data-t="turnWhy"></span><button id="tall" class="ghost" data-t="turnTall"></button></div>
 
     <div id="talk" role="dialog" aria-labelledby="talk-name" hidden>
       <canvas id="talk-face" width="400" height="400"></canvas>
@@ -77,22 +79,22 @@
       <div class="sheet">
         <p class="stamp">BEZPOSREDNIK · CE-86</p>
         <h1>CYBER<br />CAT</h1>
-        <p class="lead">Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.</p>
-        <div class="row"><button id="start">Start shift</button><button id="to-daily" class="ghost">Daily run</button><button id="to-garage" class="ghost">Garage</button></div>
-        <div class="links"><button id="race-ghost" hidden>Race your ghost</button><button id="learn">Riding lesson</button><button id="to-settings">Settings</button><claude-share hidden><button>Share</button></claude-share></div>
+        <p class="lead" data-t="lead"></p>
+        <div class="row"><button id="start" data-t="start"></button><button id="to-daily" class="ghost" data-t="daily"></button><button id="to-garage" class="ghost" data-t="garage"></button></div>
+        <div class="links"><button id="race-ghost" data-t="ghost" hidden></button><button id="learn" data-t="learn"></button><button id="to-settings" data-t="settings"></button><claude-share hidden><button data-t="share"></button></claude-share></div>
         <dl class="keys">
-          <div><dt><kbd>WASD</kbd></dt><dd>ride</dd></div>
-          <div><dt><kbd>Shift</kbd></dt><dd>boost</dd></div>
-          <div><dt><kbd>Space</kbd></dt><dd>drift, air tricks</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>hack drones</dd></div>
-          <div><dt><kbd>R</kbd></dt><dd>night vision</dd></div>
-          <div><dt><kbd>Q</kbd></dt><dd>purr</dd></div>
-          <div><dt><kbd>F</kbd></dt><dd>races, trials</dd></div>
-          <div><dt><kbd>V</kbd></dt><dd>photo mode</dd></div>
-          <div><dt><kbd>C</kbd></dt><dd>look back</dd></div>
-          <div><dt><kbd>T</kbd></dt><dd>radio station</dd></div>
-          <div><dt><kbd>M</kbd></dt><dd>sound</dd></div>
-          <div><dt><kbd>Esc</kbd></dt><dd>pause</dd></div>
+          <div><dt><kbd>WASD</kbd></dt><dd data-t="keyRide"></dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd data-t="keyBoost"></dd></div>
+          <div><dt><kbd data-t="space"></kbd></dt><dd data-t="keyDrift"></dd></div>
+          <div><dt><kbd>E</kbd></dt><dd data-t="keyHack"></dd></div>
+          <div><dt><kbd>R</kbd></dt><dd data-t="keyNight"></dd></div>
+          <div><dt><kbd>Q</kbd></dt><dd data-t="keyPurr"></dd></div>
+          <div><dt><kbd>F</kbd></dt><dd data-t="keyRace"></dd></div>
+          <div><dt><kbd>V</kbd></dt><dd data-t="keyPhoto"></dd></div>
+          <div><dt><kbd>C</kbd></dt><dd data-t="keyBack"></dd></div>
+          <div><dt><kbd>T</kbd></dt><dd data-t="keyRadio"></dd></div>
+          <div><dt><kbd>M</kbd></dt><dd data-t="keySound"></dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd data-t="keyPause"></dd></div>
         </dl>
         <p id="best"></p>
         <p id="sync" role="status"></p>
@@ -103,14 +105,14 @@
       <div class="sheet">
         <div>
           <p class="stamp" id="daily-left"></p>
-          <h2>Daily run</h2>
-          <p class="lead">Same orders, same weather, same stock PCAT for everyone. Ride as often as you like, your best run counts.</p>
+          <h2 data-t="daily"></h2>
+          <p class="lead" data-t="dailyLead"></p>
           <p id="daily-cond"></p>
           <p id="daily-foe"></p>
-          <div class="row"><button id="daily-go">Ride</button><button id="daily-back" class="ghost">Back</button></div>
+          <div class="row"><button id="daily-go" data-t="dailyGo"></button><button id="daily-back" class="ghost" data-t="back"></button></div>
         </div>
         <div>
-          <label>Your name on the board<input id="daily-name" autocomplete="off" spellcheck="false" /></label>
+          <label><span data-t="dailyName"></span><input id="daily-name" autocomplete="off" spellcheck="false" /></label>
           <ol id="daily-board"></ol>
           <p id="daily-note"></p>
         </div>
@@ -119,71 +121,72 @@
 
     <div id="garage" class="screen" hidden>
       <div class="sheet wide">
-        <p class="stamp">Bank: <b id="bank"></b></p>
-        <h2>Garage</h2>
-        <div class="chips" id="g-tabs" role="tablist"><button role="tab" data-tab="up">Upgrades</button><button role="tab" data-tab="look">Looks</button><button role="tab" data-tab="cats">Cats</button></div>
+        <p class="stamp"><span data-t="bank"></span> <b id="bank"></b></p>
+        <h2 data-t="garage"></h2>
+        <div class="chips" id="g-tabs" role="tablist"><button role="tab" data-tab="up" data-t="tabUp"></button><button role="tab" data-tab="look" data-t="tabLook"></button><button role="tab" data-tab="cats" data-t="tabCats"></button></div>
         <div id="g-up" role="tabpanel"><ul id="parts"></ul></div>
-        <div id="g-look" role="tabpanel" hidden><h3>Paint</h3><div id="paints" class="wear" role="group" aria-label="Paint"></div><h3>Body kit</h3><div id="kits" class="wear" role="group" aria-label="Body kit"></div><h3>Rims</h3><div id="rims" class="wear" role="group" aria-label="Rims"></div><h3>Rim light and underglow</h3><div id="lights" class="wear" role="group" aria-label="Rim light and underglow"></div><h3>Topcase stickers <small id="stick-cap"></small></h3><div id="stickers" class="wear" role="group" aria-label="Topcase stickers"></div><p id="look-tip" role="status"></p></div>
+        <div id="g-look" role="tabpanel" hidden><h3 data-t="paint"></h3><div id="paints" class="wear" role="group" data-aria="paint"></div><h3 data-t="kit"></h3><div id="kits" class="wear" role="group" data-aria="kit"></div><h3 data-t="rims"></h3><div id="rims" class="wear" role="group" data-aria="rims"></div><h3 data-t="light"></h3><div id="lights" class="wear" role="group" data-aria="light"></div><h3><span data-t="stickers"></span> <small id="stick-cap"></small></h3><div id="stickers" class="wear" role="group" data-aria="stickers"></div><p id="look-tip" role="status"></p></div>
         <div id="g-cats" role="tabpanel" hidden><p id="cats-cap"></p><ul id="cats"></ul></div>
-        <button id="garage-back">Back</button>
+        <button id="garage-back" data-t="back"></button>
       </div>
     </div>
 
     <div id="pause" class="screen" hidden>
-      <div class="sheet"><h2>Paused</h2><div class="row"><button id="resume">Resume</button><button id="to-photo" class="ghost">Photo mode</button><button id="pause-settings" class="ghost">Settings</button><button id="quit" class="ghost">End shift</button></div></div>
+      <div class="sheet"><h2 data-t="paused"></h2><div class="row"><button id="resume" data-t="resume"></button><button id="to-photo" class="ghost" data-t="photo"></button><button id="pause-settings" class="ghost" data-t="settings"></button><button id="quit" class="ghost"></button></div></div>
     </div>
 
     <div id="settings" class="screen" hidden>
       <div class="sheet wide" id="set-list">
-        <h2>Settings</h2>
-        <div class="opt"><h3 id="set-gfx-cap">Graphics <small id="set-gfx-now"></small></h3><div class="chips" id="set-gfx" role="group" aria-labelledby="set-gfx-cap"></div></div>
-        <div class="opt"><h3 id="set-sound-cap">Sound</h3><div class="chips" id="set-sound" role="group" aria-labelledby="set-sound-cap"></div></div>
-        <div class="opt"><h3 id="set-radio-cap">Radio</h3><div class="chips" id="set-radio" role="group" aria-labelledby="set-radio-cap"></div></div>
-        <div class="opt"><h3 id="set-talk-cap">Street talk <small>what people shout</small></h3><div class="chips" id="set-talk" role="group" aria-labelledby="set-talk-cap"></div></div>
-        <button id="settings-back">Back</button>
+        <h2 data-t="settings"></h2>
+        <div class="opt"><h3 id="set-lang-cap" data-t="lang"></h3><div class="chips" id="set-lang" role="group" aria-labelledby="set-lang-cap"></div></div>
+        <div class="opt"><h3 id="set-gfx-cap"><span data-t="gfx"></span> <small id="set-gfx-now"></small></h3><div class="chips" id="set-gfx" role="group" aria-labelledby="set-gfx-cap"></div></div>
+        <div class="opt"><h3 id="set-sound-cap" data-t="sound"></h3><div class="chips" id="set-sound" role="group" aria-labelledby="set-sound-cap"></div></div>
+        <div class="opt"><h3 id="set-radio-cap" data-t="radio"></h3><div class="chips" id="set-radio" role="group" aria-labelledby="set-radio-cap"></div></div>
+        <div class="opt"><h3 id="set-talk-cap"><span data-t="talk"></span> <small data-t="talkWhat"></small></h3><div class="chips" id="set-talk" role="group" aria-labelledby="set-talk-cap"></div></div>
+        <button id="settings-back" data-t="back"></button>
       </div>
       <div class="sheet" id="set-adult" role="alertdialog" aria-labelledby="set-adult-cap" aria-describedby="set-adult-text" hidden>
-        <p class="stamp">Street talk</p>
-        <h2 id="set-adult-cap">Are you 18 or older?</h2>
-        <p class="lead" id="set-adult-text">Uncensored means real, strong Polish swearing. It is not for children. You can switch it back at any time.</p>
-        <div class="row"><button id="adult-no">Keep it mild</button><button id="adult-yes" class="ghost">I’m 18 or older</button></div>
+        <p class="stamp" data-t="talk"></p>
+        <h2 id="set-adult-cap" data-t="adult"></h2>
+        <p class="lead" id="set-adult-text" data-t="adultText"></p>
+        <div class="row"><button id="adult-no" data-t="adultNo"></button><button id="adult-yes" class="ghost" data-t="adultYes"></button></div>
       </div>
     </div>
 
     <div id="over" class="screen" hidden>
       <div class="sheet">
-        <p class="stamp" id="rank-cap">Shift over</p>
+        <p class="stamp" id="rank-cap"></p>
         <h2 id="rank"></h2>
         <dl id="stats"></dl>
-        <div class="row"><button id="again">Another shift</button><button id="highlights" class="ghost">Highlights</button><button id="over-daily" class="ghost">Daily run</button><button id="over-garage" class="ghost">Garage</button></div>
+        <div class="row"><button id="again"></button><button id="highlights" class="ghost" data-t="highlights"></button><button id="over-daily" class="ghost"></button><button id="over-garage" class="ghost" data-t="garage"></button></div>
       </div>
     </div>
 
     <div id="ending" hidden>
       <i id="end-flash"></i>
       <p id="end-text"></p>
-      <div id="end-card" hidden><p class="stamp">CYBERCAT</p><h2 id="end-title"></h2><p id="end-note"></p><button id="end-go">Keep riding</button></div>
+      <div id="end-card" hidden><p class="stamp">CYBERCAT</p><h2 id="end-title"></h2><p id="end-note"></p><button id="end-go" data-t="keepRiding"></button></div>
     </div>
 
-    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><button data-key="Enter"><kbd>Enter</kbd> Next</button><button data-key="KeyV"><kbd>V</kbd> Photo</button><button data-key="Escape"><kbd>Esc</kbd> Back</button></p></div>
+    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><button data-key="Enter"><kbd>Enter</kbd> <span data-t="filmNext"></span></button><button data-key="KeyV"><kbd>V</kbd> <span data-t="filmPhoto"></span></button><button data-key="Escape"><kbd>Esc</kbd> <span data-t="back"></span></button></p></div>
 
     <div id="photo" hidden>
       <div class="deck">
-        <div class="chips" id="photo-filters" role="group" aria-label="Filter"></div>
-        <div class="chips" id="photo-moods" role="group" aria-label="Expression"></div>
+        <div class="chips" id="photo-filters" role="group" data-aria="filter"></div>
+        <div class="chips" id="photo-moods" role="group" data-aria="mood"></div>
         <div class="dials">
-          <label>Zoom <input id="photo-fov" type="range" min="16" max="95" /></label>
-          <label>Tilt <input id="photo-roll" type="range" min="-45" max="45" /></label>
-          <label>Speed <input id="photo-speed" type="range" min="0" max="100" /></label>
+          <label><span data-t="zoom"></span> <input id="photo-fov" type="range" min="16" max="95" /></label>
+          <label><span data-t="tilt"></span> <input id="photo-roll" type="range" min="-45" max="45" /></label>
+          <label><span data-t="speed"></span> <input id="photo-speed" type="range" min="0" max="100" /></label>
         </div>
-        <div class="row"><button id="photo-save">Save photo</button><button id="photo-close" class="ghost">Back</button></div>
+        <div class="row"><button id="photo-save" data-t="photoSave"></button><button id="photo-close" class="ghost" data-t="back"></button></div>
       </div>
-      <p><span class="mouse">Drag to orbit, right-drag to move, scroll to get closer. <kbd>H</kbd> hide panel</span><span class="finger">Drag to orbit, pinch to get closer</span></p>
+      <p><span class="mouse"><span data-t="photoMouse"></span> <kbd>H</kbd> <span data-t="photoHide"></span></span><span class="finger" data-t="photoFinger"></span></p>
       <i id="photo-flash"></i>
-      <div id="shot" hidden><img id="shot-img" alt="Your photo of the cat" /><p>Press and hold the photo to save it</p><button id="shot-close">Close</button></div>
+      <div id="shot" hidden><img id="shot-img" data-alt="shot" /><p data-t="shotHold"></p><button id="shot-close" data-t="close"></button></div>
     </div>
 
-    <div id="load"><b>CYBERCAT</b><span>Powering up the neon…</span></div>
+    <div id="load"><b>CYBERCAT</b><span lang="en">Powering up the neon…</span><span lang="pl">Rozgrzewamy neony…</span><span lang="uk">Розігріваємо неон…</span></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

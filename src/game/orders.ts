@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GRID, HEX, NO_REFLECT, PITCH, col } from '../config';
+import { type Dict, T } from '../i18n';
 import { clamp, rng, smooth } from '../core/util';
 import { glowMaterial } from '../render/glsl';
 import { type ZoneId, zoneOf } from '../world/district';
@@ -8,16 +9,21 @@ import { armorMaterial } from '../player/materials';
 import { CARGO, type Cargo } from './cargo';
 
 /** y и via есть у крыш: высота и путь по пандусу. */
-export interface Stop { x: number; z: number; y?: number; via?: [number, number][]; a: [number, number]; b: [number, number]; side: [number, number]; name: string }
-export interface Offer { stop: Stop; dest: Stop; item: string; cargo: Cargo; client: string; dist: number; pay: number; time: number; /** Номер главы, если клиент сюжетный. */ story?: number }
+export interface Stop { x: number; z: number; y?: number; via?: [number, number][]; a: [number, number]; b: [number, number]; side: [number, number]; /** Название на текущем языке. Пустое нигде не рисуется. */ name: () => string }
+export interface Offer { stop: Stop; dest: Stop; /** Номер вещи в T.cargo, у заказа урока −1. */ item: number; cargo: Cargo; client: Client | Hero; dist: number; pay: number; time: number; /** Номер главы, если клиент сюжетный. */ story?: number }
 export interface Result { offer: Offer; pay: number; tip: number; style: number; total: number; ratio: number; combo: number; bonus: number; mood: Mood }
 /** ok — доволен, calm — злился, но его успокоили мурчанием, angry — так и остался злым. */
 export type Mood = 'ok' | 'calm' | 'angry';
 /** Доля оплаты в зависимости от настроения клиента. */
 const SHARE: Record<Mood, number> = { ok: 1, calm: 1.15, angry: 0.5 };
 
-const SHOPS = ['Pierogi 24/7', 'Ramen Kazimierz', 'Bar Mleczny', 'Obwarzanek 3000', 'Owl.exe Coffee', 'CAT FUEL Lab', 'Zapiekanki by Jan', 'Chip & Pawn', 'Night Pharmacy', 'Vistula Sushi', 'The Paw Workshop', 'Nowa Huta Market'];
-const CLIENTS = ['Pani Halina, 47th floor', 'Hacker bez_imienia', 'Professor Smok', 'DJ Midnight', 'Barista bot K-12', 'Boris, a rival cat', 'Inspector Nowak', 'Grandma in an exosuit', 'Club Piwnica', 'The Kowalski twins', 'The river tram captain', 'Someone in a basement'];
+type Client = keyof Dict['clients'];
+/** Сюжетные клиенты: у них свои имя и посылка. */
+export type Hero = keyof Dict['story'];
+const CLIENTS: readonly Client[] = ['halina', 'hacker', 'smok', 'dj', 'barista', 'boris', 'nowak', 'grandma', 'piwnica', 'twins', 'captain', 'basement'];
+/** Кто заказал и что внутри — на текущем языке. */
+export const clientOf = (o: Offer) => (o.story === undefined ? T.clients[o.client as Client] : T.story[o.client as Hero].name);
+export const itemOf = (o: Offer) => (o.story === undefined ? (o.item < 0 ? T.lessonItem : (T.cargo[o.cargo].items as readonly string[])[o.item]) : T.story[o.client as Hero].item);
 
 export const REACH = 9;
 /** Цвет сюжетных заказов. */
@@ -79,10 +85,11 @@ export class Orders {
           if (!map.hasNode(i, j) || !map.hasNode(i + di, j + dj)) continue;
           for (const s of [-1, 1]) {
             const o = 7 * s, x = (i + di / 2) * PITCH + (di ? 0 : o), z = (j + dj / 2) * PITCH + (dj ? 0 : o);
-            this.stops.push({ x, z, a: [i, j], b: [i + di, j + dj], side: di ? [0, s] : [s, 0], name: SHOPS[n++ % SHOPS.length] });
+            const shop = n++ % T.shops.length;
+            this.stops.push({ x, z, a: [i, j], b: [i + di, j + dj], side: di ? [0, s] : [s, 0], name: () => T.shops[shop] });
           }
         }
-    this.roofs = map.roofs.map((f, i) => ({ ...f, name: `Skyway depot ${i + 1}` }));
+    this.roofs = map.roofs.map((f, i) => ({ ...f, name: () => T.depot(i + 1) }));
     for (let k = 0; k < 3; k++) {
       const b = new Beacon();
       this.beacons.push(b);
@@ -155,7 +162,7 @@ export class Orders {
       const dist = Math.abs(dest.x - stop.x) + Math.abs(dest.z - stop.z);
       // Первый заказ смены простой, дальше особые грузы попадаются всё чаще.
       const cargo: Cargo = this.done && this.r() < 0.35 + k * 0.2 ? this.pick(['soup', 'glass', 'bomb', 'fuel'] as const) : 'plain', c = CARGO[cargo];
-      this.offers.push({ stop, dest, item: this.pick(c.items), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 * this.roofPay : 1) * (zoneOf(dest.x, dest.z) === 'huta' ? 1.25 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
+      this.offers.push({ stop, dest, item: Math.floor(this.r() * T.cargo[cargo].items.length), cargo, client: this.pick(CLIENTS), dist, pay: Math.round((18 + dist * 0.24) * c.pay * (top ? 1.5 * this.roofPay : 1) * (zoneOf(dest.x, dest.z) === 'huta' ? 1.25 : 1)), time: Math.round((top ? 18 : 9) + dist / (cargo === 'soup' ? 12 : 13.5)) });
     }
     this.decorate(this.offers);
     this.show();
@@ -165,10 +172,10 @@ export class Orders {
     return this.met;
   }
   /** Единственный заказ между двумя точками: для урока. */
-  only(from: { x: number; z: number }, to: { x: number; z: number }, client: string) {
+  only(from: { x: number; z: number }, to: { x: number; z: number }, client: Client) {
     const at = (p: { x: number; z: number }) => this.stops.reduce((a, s) => (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? s : a));
     const stop = at(from), dest = at(to), dist = Math.abs(dest.x - stop.x) + Math.abs(dest.z - stop.z);
-    this.offers = [{ stop, dest, item: 'warm pierogi', cargo: 'plain', client, dist, pay: 80, time: 60 }];
+    this.offers = [{ stop, dest, item: -1, cargo: 'plain', client, dist, pay: 80, time: 60 }];
     this.show();
   }
   /** Счёт доставок с нуля и новые заказы рядом: конец урока. */

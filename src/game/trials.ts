@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PITCH, col } from '../config';
+import { T, dec, num as n, secs as s } from '../i18n';
 import { clamp } from '../core/util';
 import { glowMaterial } from '../render/glsl';
 import { DISTRICTS, type ZoneId, zoneOf } from '../world/district';
@@ -8,9 +9,8 @@ import { Beacon, type Stop } from './orders';
 import { persist, save } from './save';
 
 export type Medal = 0 | 1 | 2 | 3;
-export const MEDALS = ['No medal', 'Bronze', 'Silver', 'Gold'];
 interface Trial {
-  id: ZoneId; name: string; brief: string;
+  id: ZoneId;
   /** Где стоит отметка и как ставим скутер на старте. */
   at: [number, number]; yaw: number;
   time: number;
@@ -20,12 +20,12 @@ interface Trial {
   /** Что дают за серебро и золото: номера вещей в save.owned. */
   silver: string; gold: string;
 }
-const m = (v: number) => `${v.toFixed(1)} m`, s = (v: number) => `${v.toFixed(1)} s`, n = (v: number) => Math.round(v).toLocaleString('en-US');
+const m = (v: number) => T.unit.m(dec(v));
 export const TRIALS: Trial[] = [
-  { id: 'kazimierz', name: 'Drift night', brief: 'Drift through Kazimierz. Slides close together multiply', at: [PITCH - 7, 210], yaw: 0, time: 45, marks: [400, 900, 1600], unit: n, silver: 'sticker:lantern', gold: 'cabaret' },
-  { id: 'podgorze', name: 'Mound jump', brief: 'Ride over Krakus Mound and fly. Three tries, the longest counts', at: [-3 * PITCH - 5, 341], yaw: Math.PI * 0.75, time: 70, marks: [25, 50, 85], unit: m, silver: 'sticker:mound', gold: 'aurora' },
-  { id: 'huta', name: 'Works sprint', brief: 'Ten gates through the steelworks. Mind the chimneys', at: [2 * PITCH + 14, -331], yaw: Math.PI / 2, time: 75, marks: [56, 44, 35], low: true, unit: s, silver: 'sticker:gear', gold: 'foundry' },
-  { id: 'old', name: 'Traffic run', brief: 'Pass cars as close as you dare. Chains multiply', at: [-PITCH - 7, -126], yaw: 0, time: 45, marks: [300, 700, 1300], unit: n, silver: 'sticker:trumpet', gold: 'bugler' },
+  { id: 'kazimierz', at: [PITCH - 7, 210], yaw: 0, time: 45, marks: [400, 900, 1600], unit: n, silver: 'sticker:lantern', gold: 'cabaret' },
+  { id: 'podgorze', at: [-3 * PITCH - 5, 341], yaw: Math.PI * 0.75, time: 70, marks: [25, 50, 85], unit: m, silver: 'sticker:mound', gold: 'aurora' },
+  { id: 'huta', at: [2 * PITCH + 14, -331], yaw: Math.PI / 2, time: 75, marks: [56, 44, 35], low: true, unit: s, silver: 'sticker:gear', gold: 'foundry' },
+  { id: 'old', at: [-PITCH - 7, -126], yaw: 0, time: 45, marks: [300, 700, 1300], unit: n, silver: 'sticker:trumpet', gold: 'bugler' },
 ];
 /** Ворота через цеха: точка, направление, полуширина. */
 const WORKS: [number, number, number, number, number][] = [
@@ -116,25 +116,24 @@ export class Trials {
     this.place();
     this.guide();
     hud.clear();
-    hud.pop(t.name, 'mid', 'cyan');
-    // На телефоне подсказка стоит над кнопками: там хватит последней фразы.
-    hud.hint(document.body.classList.contains('touch') ? t.brief.split('. ').pop()! : `${t.brief}. The shift clock is stopped`);
+    hud.pop(T.trials[t.id].name, 'mid', 'cyan');
+    hud.hint({ key: T.trials[t.id].brief, touch: T.trials[t.id].short });
     sound.play('ui');
   }
   private guide() {
     const { orders } = this.g, node = (v: number) => clamp(Math.round(v / PITCH), -4, 4);
-    const stop = (x: number, z: number, name: string): Stop => ({ x, z, a: [node(x), node(z)], b: [node(x), node(z)], side: [0, 0], name });
+    const stop = (x: number, z: number, name: () => string): Stop => ({ x, z, a: [node(x), node(z)], b: [node(x), node(z)], side: [0, 0], name });
     if (this.trial.id === 'huta') {
       const q = WORKS[this.gate];
-      orders.guide = stop(q[0], q[1], 'Gate');
+      orders.guide = stop(q[0], q[1], () => T.race.gate);
       orders.track = WORKS.slice(this.gate).map((w) => [w[0], w[1]]);
     } else if (this.trial.id === 'podgorze') {
       const h = this.g.city.map.mounds[0];
-      orders.guide = stop(h.x, h.z, 'Top of the mound');
+      orders.guide = stop(h.x, h.z, () => T.trial.top);
       orders.track = [[h.x, h.z]];
     } else {
       // Свободные испытания: вести некуда, но и заказы не отвлекают. Точка без имени нигде не рисуется.
-      orders.guide = stop(this.trial.at[0], this.trial.at[1], '');
+      orders.guide = stop(this.trial.at[0], this.trial.at[1], () => '');
       orders.track = [];
     }
   }
@@ -155,7 +154,7 @@ export class Trials {
   private add(v: number) {
     const got = v * (1 + (this.chain - 1) * (this.trial.id === 'old' ? 0.5 : 0.25));
     this.value += got;
-    this.g.hud.pop(`+${n(got)}${this.chain > 1 ? ` · chain ${this.chain}` : ''}`, 'mid', 'orange');
+    this.g.hud.pop(`+${n(got)}${this.chain > 1 ? ` · ${T.trial.chain(this.chain)}` : ''}`, 'mid', 'orange');
   }
   jump() {
     const p = this.g.car.pos, h = this.g.city.map.mounds[0];
@@ -173,8 +172,8 @@ export class Trials {
       const best = d > this.value;
       if (best) this.value = d;
       this.g.hud.pop(m(d), 'big', best ? 'orange' : 'cyan');
-      this.g.hud.pop(best ? 'Your best so far' : `Best is ${m(this.value)}`, 'mid', 'cyan');
-    } else this.g.hud.pop('Fell, no distance', 'mid', 'red');
+      this.g.hud.pop(best ? T.trial.best : T.trial.bestIs(m(this.value)), 'mid', 'cyan');
+    } else this.g.hud.pop(T.trial.fell, 'mid', 'red');
     if (this.tries <= 0) this.finish();
   }
 
@@ -204,7 +203,7 @@ export class Trials {
       this.beacon.place(t.at[0], t.at[1], this.g.city.map.heightAt(t.at[0], t.at[1]), DISTRICTS[t.id].color);
       this.beacon.update(this.g.time, car.pos);
       const here = Math.hypot(t.at[0] - car.pos.x, t.at[1] - car.pos.z) < 9 && !this.g.fallen, next = Math.min(2, this.medal(t.id));
-      hud.prompt('trial', here ? `${t.name}: ${t.unit(t.marks[next])} for ${MEDALS[next + 1].toLowerCase()}${best !== undefined ? `, your best is ${t.unit(best)}` : ''}` : '');
+      hud.prompt('trial', here ? T.trial.offer(T.trials[t.id].name, t.unit(t.marks[next]), next + 1, best === undefined ? '' : t.unit(best)) : '');
       if (here && input.hit('KeyF')) this.start(t);
       return;
     }
@@ -215,7 +214,7 @@ export class Trials {
       const k = Math.ceil(this.count - 0.4);
       if (k !== this.lastN) {
         this.lastN = k;
-        hud.pop(k > 0 ? String(k) : 'Go', 'big', k > 0 ? 'orange' : 'cyan');
+        hud.pop(k > 0 ? String(k) : T.ride.go, 'big', k > 0 ? 'orange' : 'cyan');
         sound.play(k > 0 ? 'tick' : 'turbo');
         if (k <= 0) this.state = 'run';
       }
@@ -238,9 +237,9 @@ export class Trials {
     const now = this.rank(this.value), goal = t.low ? t.marks.filter((q) => this.value <= q).length - 1 : Math.min(2, now);
     const live = t.id === 'kazimierz' && car.drifting ? ` +${n(car.driftPts * 2)}` : '';
     hud.trial({
-      name: t.name, color: DISTRICTS[t.id].color, score: t.id === 'huta' ? `Gate ${this.gate + 1} of ${WORKS.length}` : t.unit(this.value) + live,
-      time: t.id === 'huta' ? s(this.value) : t.id === 'podgorze' ? `${this.tries} ${this.tries === 1 ? 'try' : 'tries'} left` : s(Math.max(0, this.left)),
-      goal: t.low ? (goal < 0 ? 'No medal in this run' : `${MEDALS[goal + 1]} until ${t.unit(t.marks[goal])}`) : now === 3 ? 'Gold is yours' : `${MEDALS[goal + 1]} at ${t.unit(t.marks[goal])}`,
+      name: T.trials[t.id].name, color: DISTRICTS[t.id].color, score: t.id === 'huta' ? T.hud.gate(this.gate + 1, WORKS.length) : t.unit(this.value) + live,
+      time: t.id === 'huta' ? s(this.value) : t.id === 'podgorze' ? T.trial.left(this.tries) : s(Math.max(0, this.left)),
+      goal: t.low ? (goal < 0 ? T.trial.none : T.trial.until(T.medals[goal + 1], t.unit(t.marks[goal]))) : now === 3 ? T.trial.gold : T.trial.at(T.medals[goal + 1], t.unit(t.marks[goal])),
       k: t.low ? 1 - clamp(this.value / t.marks[0]) : clamp(this.value / t.marks[goal]),
     });
   }

@@ -1,4 +1,4 @@
-// Голоса DJ Midnight и персонажей, ElevenLabs. Тексты берутся из src/game/radio-lines.ts и chapters.ts.
+// Голоса DJ Midnight и персонажей, ElevenLabs. Тексты берутся из src/i18n/en-story.ts.
 //   npm run voices              записывает новые и изменённые фразы в public/audio/voice/
 //   npm run voices -- --dry     только показывает, что изменилось и сколько это стоит
 //   npm run voices -- --check   распознаёт записи и показывает, где услышано не то, что написано
@@ -61,17 +61,14 @@ const say = (text, voice, what, take = 1) => cached(`/v1/text-to-speech/${voice}
 const flag = (f) => process.argv.includes(f), args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const load = async (p) => (await runnerImport(at(p))).module;
 
-/** Все фразы игры. Реплики зависят от решений кота, поэтому перебираем все их сочетания. */
+/** Все фразы игры. Записи английские, на других языках под ними меняется только подпись. */
 async function lines() {
-  const { SAY } = await load('src/game/radio-lines.ts'), { STORY, spoken } = await load('src/game/chapters.ts'), { voiceFile } = await load('src/core/voice-id.ts');
+  const { en } = await load('src/i18n/en.ts'), { voiceFile } = await load('src/core/voice-id.ts');
   const out = new Map(), add = (who, text, call = false) => out.set(voiceFile(who, text), { who, text, call });
-  for (const t of Object.values(SAY).flat()) add('dj', t);
-  let flags = [{}];
-  for (const c of STORY) {
-    add(c.who, spoken(c.call), true);
-    for (const f of flags) for (const t of c.lines(f)) add(c.who, t);
-    for (const q of c.choices) add(c.who, q.reply);
-    flags = flags.flatMap((f) => c.choices.map((q) => ({ ...f, [q.flag[0]]: q.flag[1] })));
+  for (const t of Object.values(en.dj).flat()) add('dj', t);
+  for (const [who, s] of Object.entries(en.story)) {
+    add(who, s.call, true);
+    for (const t of [...s.lines, ...s.choices.map((c) => c.reply)]) add(who, t);
   }
   return out;
 }

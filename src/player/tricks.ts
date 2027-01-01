@@ -1,9 +1,10 @@
-import { clamp, damp } from '../core/util';
+import { damp } from '../core/util';
 import type { Controls } from './vehicle';
 
-type Kind = 'Backflip' | 'Front flip' | 'Spin';
+/** Названия — в T.tricks. */
+export type Kind = 'back' | 'front' | 'spin';
 const TURN = Math.PI * 2, TIME = 0.66;
-const PTS: Record<Kind, number> = { Backflip: 90, 'Front flip': 80, Spin: 60 };
+const PTS: Record<Kind, number> = { back: 90, front: 80, spin: 60 };
 
 /** Трюки в прыжке: пробел с направлением крутит скутер, приземляться надо на колёса. */
 export class Tricks {
@@ -24,8 +25,8 @@ export class Tricks {
   update(dt: number, c: Controls, air: boolean): Kind | null {
     let out: Kind | null = null;
     if (air) {
-      const want: Kind | null = !c.drift ? null : c.brake ? 'Backflip' : Math.abs(c.steer) > 0.5 ? 'Spin' : c.throttle ? 'Front flip' : null;
-      if (!this.kind && want) (this.kind = want), (this.a = 0), (this.sign = want === 'Spin' ? -Math.sign(c.steer) : want === 'Backflip' ? -1 : 1);
+      const want: Kind | null = !c.drift ? null : c.brake ? 'back' : Math.abs(c.steer) > 0.5 ? 'spin' : c.throttle ? 'front' : null;
+      if (!this.kind && want) (this.kind = want), (this.a = 0), (this.sign = want === 'spin' ? -Math.sign(c.steer) : want === 'back' ? -1 : 1);
       if (this.kind) {
         // Отпустил рано — докручивает сам, если прошёл хотя бы треть.
         const on = c.drift || this.a > TURN * 0.33;
@@ -38,8 +39,8 @@ export class Tricks {
         } else if (this.a <= 0) (this.kind = null), (this.a = 0);
       }
     }
-    const v = this.a * this.sign, flip = this.kind && this.kind !== 'Spin';
-    if (air || this.kind) (this.pitch = flip ? v : 0), (this.yaw = this.kind === 'Spin' ? v : 0);
+    const v = this.a * this.sign, flip = this.kind && this.kind !== 'spin';
+    if (air || this.kind) (this.pitch = flip ? v : 0), (this.yaw = this.kind === 'spin' ? v : 0);
     else (this.pitch = damp(this.pitch, 0, 14, dt)), (this.yaw = damp(this.yaw, 0, 14, dt));
     return out;
   }
@@ -50,11 +51,11 @@ export class Tricks {
     const pts = bad ? 0 : list.reduce((s, k, i) => s + PTS[k] * (1 + i * 0.5), 0);
     // Недокрученный остаток плавно гасим.
     const v = this.kind ? (this.a > Math.PI ? this.a - TURN : this.a) * this.sign : 0;
-    if (this.kind === 'Spin') this.yaw = v;
+    if (this.kind === 'spin') this.yaw = v;
     else if (this.kind) this.pitch = v;
     this.kind = null;
     this.a = 0;
     this.done = [];
-    return { bad, pts: Math.round(pts), n: list.length, name: clamp(list.length, 0, 9) ? list[list.length - 1] : '' };
+    return { bad, pts: Math.round(pts), n: list.length, last: list[list.length - 1] as Kind | undefined };
   }
 }

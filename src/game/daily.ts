@@ -1,4 +1,5 @@
 import { type Db, type User, inClaude, use } from '../core/host';
+import { T, coins } from '../i18n';
 import { rng } from '../core/util';
 import { Weather } from '../world/weather';
 import { type Run, pack, unpack } from './ghost';
@@ -8,8 +9,6 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const DAY = 864e5, KEY = 'cybercat.daily', SHOWN = 8, NAME = 16;
 /** Сколько ждём ответа базы, прежде чем признаться, что её нет. */
 const PATIENCE = 10000;
-const zl = (n: number) => `${n.toLocaleString('en-US')}\u00a0zł`;
-export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
 /** Условия дня: одинаковые у всех, потому что выводятся из даты по Гринвичу. */
 export interface Today { day: string; seed: number; shift: number; start: [number, number, number] }
@@ -20,8 +19,8 @@ export function today(now = Date.now()): Today {
   return { day: new Date(n * DAY).toISOString().slice(0, 10), seed: Math.floor(r() * 1e6) + 1, shift: Math.floor(r() * 60), start: STARTS[Math.floor(r() * 4)] };
 }
 
-const MOODS = ['Neon', 'Rainy', 'Midnight', 'Turbo', 'Rusty', 'Velvet', 'Lucky', 'Silent'], CATS = ['Paws', 'Whisker', 'Tail', 'Pierogi', 'Meow', 'Claw', 'Kitten', 'Mruczek'];
-const callsign = () => `${MOODS[Math.floor(Math.random() * 8)]} ${CATS[Math.floor(Math.random() * 8)]}`;
+/** Имя новичка на его языке. Дальше это просто имя: смена языка его не трогает. */
+const callsign = () => T.daily.nick.map((w) => w[Math.floor(Math.random() * w.length)]).join(' ');
 /** Чужие имена приходят из общей базы: только строка и только короткая. */
 const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, NAME) : '');
 
@@ -30,8 +29,8 @@ interface Row { id: string; name: string; sum: number; me: boolean; /** Резу
 /** Заезд дня: условия, таблица и чей призрак едет рядом. */
 export class Daily {
   now = today();
-  /** Кого догоняем. */
-  foe: { name: string; run: Run } | null = null;
+  /** Кого догоняем. Без имени — себя самого. */
+  foe: { name?: string; run: Run } | null = null;
   onPlay: () => void = () => {};
   private rows: Row[] = [];
   private mine: { day: string; run: Run } | null = this.load();
@@ -87,7 +86,7 @@ export class Daily {
         if (!s.metadata.fromCache || s.docs.length) clearTimeout(late), (this.state = 'live');
         this.rows = s.docs.flatMap((d) => {
           const v = d.data(), sum = Math.round(Number(v?.sum));
-          return Number.isFinite(sum) && sum > 0 && sum < 1e6 ? [{ id: d.id, name: clean(v?.name) || 'Someone', sum, me: d.id === this.uid }] : [];
+          return Number.isFinite(sum) && sum > 0 && sum < 1e6 ? [{ id: d.id, name: clean(v?.name), sum, me: d.id === this.uid }] : [];
         });
         this.draw();
         void this.pick();
@@ -109,10 +108,14 @@ export class Daily {
     return this.table.find((r) => r.me)?.sum ?? 0;
   }
 
+  /** Как назвать соперника игроку. */
+  get rival() {
+    return this.foe?.name === undefined ? T.daily.own : this.foe.name || T.daily.someone;
+  }
   /** Соперник на шаг выше в таблице. Без соседей едем против себя. */
   private async pick() {
     const t = this.table, i = t.findIndex((r) => r.me), up = t.length ? t[i < 0 ? t.length - 1 : i - 1] : undefined, turn = ++this.ask, day = this.now.day;
-    this.foe = this.mine ? { name: 'your best run', run: this.mine.run } : null;
+    this.foe = this.mine ? { run: this.mine.run } : null;
     if (up && this.db) {
       const s = await Promise.race([this.db.doc(`ghosts/${up.id}`).get().catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 5000))]);
       if (turn !== this.ask) return;
@@ -164,12 +167,12 @@ export class Daily {
   }
 
   private drawFoe() {
-    $('daily-foe').textContent = this.foe ? `Ghost to beat: ${this.foe.name}, ${zl(this.foe.run.sum)}` : 'No ghost yet. Set the first time';
+    $('daily-foe').textContent = this.foe ? T.daily.foe(this.rival, coins(this.foe.run.sum)) : T.daily.none;
   }
   draw() {
     const left = Math.ceil((DAY - (Date.now() % DAY)) / 6e4), t = this.table, i = this.place - 1;
     $('daily-cond').textContent = Weather.preview(this.now.shift);
-    $('daily-left').textContent = `New run in ${left >= 60 ? `${Math.floor(left / 60)} h ` : ''}${left % 60} min`;
+    $('daily-left').textContent = T.daily.left(Math.floor(left / 60), left % 60);
     this.drawFoe();
     // Первые места, а если сам ниже, то последняя строка своя.
     const top = t.slice(0, i >= SHOWN ? SHOWN - 1 : SHOWN).map((r, k) => [r, k + 1] as const);
@@ -178,8 +181,8 @@ export class Daily {
       ...top.map(([r, n]) => {
         const li = document.createElement('li'), a = document.createElement('i'), b = document.createElement('span'), c = document.createElement('b');
         a.textContent = String(n);
-        b.textContent = r.name;
-        c.textContent = zl(r.sum);
+        b.textContent = r.name || T.daily.someone;
+        c.textContent = coins(r.sum);
         if (r.me) li.className = 'me';
         li.append(a, b, c);
         return li;
@@ -187,9 +190,9 @@ export class Daily {
     );
     const only = t.some((r) => r.local);
     $('daily-note').textContent =
-      this.state === 'wait' ? 'Loading the board…'
-      : this.state === 'off' ? 'The shared board is not reachable here. Your runs are saved on this device'
-      : this.closed ? `You can race everyone’s ghosts. Your own score ${only ? 'is' : 'will be'} kept on this device only`
-      : t.length ? '' : 'Nobody has ridden today. Be the first on the board';
+      this.state === 'wait' ? T.daily.loading
+      : this.state === 'off' ? T.daily.off
+      : this.closed ? T.daily.closed(only)
+      : t.length ? '' : T.daily.empty;
   }
 }

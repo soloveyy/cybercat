@@ -46,7 +46,7 @@ export class Ghost {
   racing = false;
   /** Смена началась с урока или идёт по другим правилам: в рекорд призрака не идёт. */
   skip = false;
-  /** Насколько вы впереди призрака, в злотых. */
+  /** Насколько вы впереди призрака, в котокоинах. */
   delta = 0;
   private rider = new Rider('ember', GINGER);
   private rec: number[] = [];

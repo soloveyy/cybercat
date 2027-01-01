@@ -1,24 +1,13 @@
 import * as THREE from 'three';
 import { GRID, HEX, LIMIT, PITCH, PLAZA } from '../config';
+import { T, type Tip, dec, diff, lang, num, secs, coins } from '../i18n';
 import { clamp, cutout, loadImage } from '../core/util';
 import { DISTRICTS, zoneOf } from '../world/district';
 import type { CityMap } from '../world/map';
-import { CARGO } from './cargo';
-import { GOLD, LATE, type Orders } from './orders';
+import { GOLD, LATE, type Orders, clientOf, itemOf } from './orders';
 
 export type Mug = 'wink' | 'angry' | 'happy' | 'smirk' | 'worried';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-
-/** Подсказки называют клавиши, а на телефоне у кнопок свои имена. */
-const FINGER = [
-  ['Left thumb steers and rides, pull it down to brake', 'Left thumb rides and steers. Pull down to brake'],
-  ['Hold E to hack a drone with the cyber eye, or lose them in the alleys', 'Hold Hack to drop a drone, or lose them in alleys'],
-  ['Stop and hold Q: a good purr calms anyone. Leave and you get half pay', 'Stop and hold the purr button to calm the client'],
-  ['Hold Space in a turn to drift. Drifting charges your Shift boost', 'Hold Drift in a turn: drifting charges boost'],
-  ['Their bikes don’t fit in alleys and can’t climb roofs. Get out of sight, or ram them', 'Hide in an alley or on a roof, or ram them'],
-  ['Hold E to', 'Hold Hack to'], ['hold E ', 'hold Hack '],
-  ['Hold Space', 'Hold Drift'], ['your Shift boost', 'your boost'], ['hold Q:', 'hold the purr button:'],
-] as const;
 
 /** Интерфейс поверх сцены: обычные HTML и CSS, карта и портрет — на canvas. */
 export class Hud {
@@ -67,13 +56,19 @@ export class Hud {
     p.append(d);
     d.addEventListener('animationend', () => d.remove());
   }
+  /** Сменился язык: всплывшее и советы были на прежнем, остальное перепишет следующий кадр. */
+  relabel() {
+    this.clear();
+    this.hint('');
+    $('clock-add').textContent = '';
+  }
   /** Убирает всплывшие слова: начинается что-то важнее. */
   clear() {
     $('pop').replaceChildren();
   }
   addTime(s: number) {
     const e = $('clock-add');
-    e.textContent = `+${s} s`;
+    e.textContent = `+${T.unit.s(num(s))}`;
     e.classList.remove('go');
     void e.offsetWidth;
     e.classList.add('go');
@@ -140,7 +135,7 @@ export class Hud {
     $('vs').hidden = d === null;
     if (d === null) return;
     $('vs').classList.toggle('bad', d < 0);
-    this.set('vs', `Ghost ${d < 0 ? '−' : '+'}${Math.abs(d).toLocaleString('en-US')} zł`);
+    this.set('vs', T.hud.ghost(diff(d)));
   }
   race(r: { place: number; of: number; gate: number; gates: number; time: number; color: string } | null) {
     $('race').hidden = !r;
@@ -149,8 +144,8 @@ export class Hud {
     $('race').style.setProperty('--a', r.color);
     this.set('race-place', String(r.place));
     this.set('race-of', `/${r.of}`);
-    this.set('race-gate', `Gate ${Math.min(r.gate + 1, r.gates)} of ${r.gates}`);
-    this.set('race-time', `${r.time.toFixed(1)} s`);
+    this.set('race-gate', T.hud.gate(Math.min(r.gate + 1, r.gates), r.gates));
+    this.set('race-time', secs(r.time));
   }
   /** Испытание района: счёт, время и ближайшая медаль. */
   trial(t: { name: string; score: string; time: string; goal: string; k: number; color: string } | null) {
@@ -171,18 +166,18 @@ export class Hud {
     if (!b) return;
     $('boss').classList.toggle('hot', b.hot);
     this.set('boss-task', b.task);
-    const k = `${b.shields}|${b.lives}|${b.max}`;
+    const k = `${b.shields}|${b.lives}|${b.max}|${lang}`;
     if (this.last.boss === k) return;
     this.last.boss = k;
     $('boss-shields').innerHTML = [0, 1, 2].map((i) => `<i class="${i < b.shields ? 'on' : ''}"></i>`).join('');
     $('boss-lives').innerHTML = Array.from({ length: b.max }, (_, i) => `<i class="${i < b.lives ? 'on' : ''}"></i>`).join('');
-    $('boss-lives').setAttribute('aria-label', `${b.lives} of ${b.max} lives`);
+    $('boss-lives').setAttribute('aria-label', T.hud.lives(b.lives, b.max));
   }
   /** Идёт урок: обычные советы молчат. */
   quiet = false;
-  hint(t: string) {
-    if (this.quiet) t = '';
-    if (document.body.classList.contains('touch')) for (const [a, b] of FINGER) t = t.replace(a, b);
+  /** На телефоне совет называет не клавиши, а кнопки. */
+  hint(tip: string | Tip) {
+    const t = this.quiet ? '' : typeof tip === 'string' ? tip : document.body.classList.contains('touch') ? tip.touch : tip.key;
     this.set('hint', t);
     // Успели прочитать — и убираем: совет не должен закрывать дорогу.
     this.hintT = 2.4 + t.length * 0.055;
@@ -195,8 +190,8 @@ export class Hud {
     if (this.hintT > 0 && (this.hintT -= dt) <= 0) $('hint').classList.add('gone');
     this.set('clock', String(Math.max(0, Math.ceil(s.clock))));
     $('clock').parentElement!.classList.toggle('low', s.clock < 10);
-    this.set('cash', Math.round(s.cash).toLocaleString('en-US'));
-    this.set('combo', o.combo > 1 ? `Streak ${o.combo} · ×${(1 + Math.min(o.combo - 1, 8) * 0.15).toFixed(2)}` : '');
+    this.set('cash', num(s.cash));
+    this.set('combo', o.combo > 1 ? T.hud.streak(o.combo, dec(1 + Math.min(o.combo - 1, 8) * 0.15, 2)) : '');
     this.set('speed', String(Math.round(s.speed * 3.6)));
     const seg = $('boost'), n = Math.ceil(s.boost * 16 - 0.01);
     if (this.last.seg !== String(n)) {
@@ -207,15 +202,15 @@ export class Hud {
 
     const c = o.current, bill = $('bill');
     bill.classList.toggle('drop', !!c);
-    const near = c ?? o.offers.find((q) => q.stop === o.target(s.pos)) ?? o.offers[0];
+    const near = c ?? o.offers.find((q) => q.stop === o.target(s.pos)) ?? o.offers[0], { label } = T.cargo[near.cargo];
     bill.classList.toggle('late', !!c && o.late);
-    this.set('bill-cap', c ? (o.late ? 'Late! The client is furious' : 'Deliver to') : 'Nearest pickup');
-    this.set('bill-to', c ? c.client : near.stop.name);
-    this.set('bill-item', c ? `Inside: ${c.item}${o.intact < 0.995 ? `. ${Math.round(o.intact * 100)}% intact` : ''}` : `Pick up: ${near.item}${CARGO[near.cargo].label ? `. ${CARGO[near.cargo].label}` : ''}`);
+    this.set('bill-cap', c ? (o.late ? T.hud.late : T.hud.to) : T.hud.nearest);
+    this.set('bill-to', c ? clientOf(c) : near.stop.name());
+    this.set('bill-item', c ? `${T.hud.inside(itemOf(c))}${o.intact < 0.995 ? `. ${T.hud.intact(Math.round(o.intact * 100))}` : ''}` : `${T.hud.take(itemOf(near))}${label ? `. ${label}` : ''}`);
     const k = c ? clamp(o.left / (o.late ? LATE * o.wait : c.time * o.slack)) : 1;
     $('bill-bar').style.transform = `scaleX(${k.toFixed(3)})`;
-    this.set('bill-time', c ? (o.calm ? 'No rush' : `${Math.max(0, o.left).toFixed(1)} s`) : `${Math.round(near.dist)} m trip`);
-    this.set('bill-pay', o.late ? `${near.pay} zł, no tips` : `${near.pay} zł + tips`);
+    this.set('bill-time', c ? (o.calm ? T.hud.noRush : secs(Math.max(0, o.left))) : T.hud.trip(T.unit.m(num(near.dist))));
+    this.set('bill-pay', o.late ? T.hud.noTips(coins(near.pay)) : T.hud.tips(coins(near.pay)));
 
     this.drawMug(t);
     this.drawMap(s, o);
@@ -323,7 +318,7 @@ export class Hud {
     g.fillStyle = '#ffffff66';
     for (const c of s.cars) if (Math.abs(c.x - s.pos.x) + Math.abs(c.z - s.pos.z) < 240) g.fillRect(c.x - 2, c.z - 2, 4, 4);
     const m = g.getTransform();
-    const list = o.guide ? (o.guide.name ? [o.guide] : []) : o.current ? [o.current.dest] : o.offers.map((q) => q.stop);
+    const list = o.guide ? (o.guide.name() ? [o.guide] : []) : o.current ? [o.current.dest] : o.offers.map((q) => q.stop);
     g.setTransform(1, 0, 0, 1, 0, 0);
     for (const q of this.marks) {
       let x = m.a * q.x + m.c * q.z + m.e, y = m.b * q.x + m.d * q.z + m.f;
@@ -344,14 +339,14 @@ export class Hud {
       g.fill();
     }
     // Название района: всегда на карте, дорогу не закрывает.
-    const zone = DISTRICTS[zoneOf(s.pos.x, s.pos.z)];
+    const id = zoneOf(s.pos.x, s.pos.z);
     g.fillStyle = 'rgba(10, 13, 20, 0.86)';
     g.fillRect(0, S - 66, S, 66);
-    g.fillStyle = zone.color;
+    g.fillStyle = DISTRICTS[id].color;
     g.font = '800 46px "Tektur Variable", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(zone.name, S / 2, S - 32, S - 60);
+    g.fillText(T.zones[id].name, S / 2, S - 32, S - 60);
     // Игрок — оранжевая кошачья голова.
     g.translate(S / 2, S * 0.62);
     g.fillStyle = HEX.ember;
@@ -371,7 +366,7 @@ export class Hud {
 
   private drawTags(s: { pos: THREE.Vector3; cam: THREE.PerspectiveCamera }, o: Orders) {
     const goal = o.target(s.pos);
-    const list = o.guide ? (o.guide.name ? [{ s: o.guide, n: o.guide.name }] : []) : o.current ? [{ s: o.current.dest, n: o.current.dest.y ? 'Client on the roof' : 'Client' }] : o.offers.map((q) => ({ s: q.stop, n: `${q.story !== undefined ? `★ ${q.client} · ` : ''}${q.pay} zł${CARGO[q.cargo].label ? ` · ${CARGO[q.cargo].label}` : ''}` }));
+    const list = o.guide ? (o.guide.name() ? [{ s: o.guide, n: o.guide.name() }] : []) : o.current ? [{ s: o.current.dest, n: o.current.dest.y ? T.hud.clientRoof : T.hud.client }] : o.offers.map((q) => ({ s: q.stop, n: [...(q.story !== undefined ? [`★ ${clientOf(q)}`] : []), coins(q.pay), T.cargo[q.cargo].label].filter(Boolean).join(' · ') }));
     const slim = innerWidth < 520, low = innerHeight < 520 || slim, tiny = innerHeight < 340 && !slim, high = low ? 22 : 31, put: [number, number, number][] = [];
     // Первой ставим метку цели, остальные уступают ей место.
     const order = this.tags.map((_, i) => i).sort((a, b) => Number(list[b]?.s === goal) - Number(list[a]?.s === goal) || a - b);
@@ -391,14 +386,14 @@ export class Hud {
       }
       // Не заезжаем на приборы: на низком экране телефона они стоят теснее.
       const px = clamp((x * 0.5 + 0.5) * innerWidth, slim ? 78 : tiny ? 150 : low ? 210 : 270, innerWidth - (slim ? 78 : tiny ? 250 : low ? 330 : 310)), y0 = tiny ? innerHeight * 0.43 : slim ? Math.max(326, innerHeight * 0.4) : low ? 124 : 150, top = clamp((0.5 - y * 0.5) * innerHeight, y0, Math.max(y0, innerHeight - (slim ? 340 : tiny ? 130 : low ? 170 : 270)));
-      const txt = `${q.n}|${Math.round(Math.hypot(q.s.x - s.pos.x, q.s.z - s.pos.z))} m`, half = txt.length * (low ? 3.9 : 4.6) + 8;
+      const txt = `${q.n}|${T.unit.m(num(Math.hypot(q.s.x - s.pos.x, q.s.z - s.pos.z)))}`, half = txt.length * (low ? 3.9 : 4.6) + 8;
       let py = top;
       for (let n = 0; n < 3; n++) for (const [ax, ay, ah] of put) if (Math.abs(ax - px) < half + ah && Math.abs(ay - py) < high) py = ay + high;
       put.push([px, py, half]);
       el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
       el.style.setProperty('--t', !o.guide && (o.current ?? o.offers[i])?.story !== undefined ? GOLD : o.accent);
-      if (el.dataset.t !== txt) {
-        el.dataset.t = txt;
+      if (el.dataset.said !== txt) {
+        el.dataset.said = txt;
         const [a, b] = txt.split('|');
         el.textContent = a;
         const sm = document.createElement('small');

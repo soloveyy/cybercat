@@ -1,4 +1,5 @@
 import { type Db, type User, inClaude, use } from '../core/host';
+import { T } from '../i18n';
 import { adopt, blend, onPersist, settle, shared } from './save';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -74,7 +75,7 @@ export class Sync {
       if (this.again) (this.again = false), this.later();
     }
   }
-  private draw() {
-    $('sync').textContent = this.state === 'live' ? 'Progress is shared between your devices' : this.state === 'closed' ? 'Progress stays on this device' : '';
+  draw() {
+    $('sync').textContent = this.state === 'live' ? T.sync.live : this.state === 'closed' ? T.sync.closed : '';
   }
 }

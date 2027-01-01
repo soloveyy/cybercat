@@ -1,26 +1,27 @@
 import * as THREE from 'three';
 import { PITCH, neonMat } from '../config';
 import { loft, merge } from '../core/geo';
+import { type Dict, T, coins } from '../i18n';
 import { clamp, damp, toAxis, wrapAngle } from '../core/util';
 import type { Game } from './ctx';
-import { TALENT } from './crew';
 import { persist, save } from './save';
-import { DISTRICTS, zoneOf } from '../world/district';
+import { zoneOf } from '../world/district';
 
-interface Def { id: string; name: string; x: number; z: number; y?: number; a: string; b: string; eye: string }
+/** Имя и талант — в T.cats. */
+interface Def { id: keyof Dict['cats']; x: number; z: number; y?: number; a: string; b: string; eye: string }
 const LIST: Def[] = [
-  { id: 'paczek', name: 'Pączek', x: 13, z: 96, a: '#d98a3a', b: '#8a4a1c', eye: '#8dff1f' },
-  { id: 'kluska', name: 'Kluska', x: 21, z: -24, a: '#e9e4dc', b: '#b9a894', eye: '#00e5ff' },
-  { id: 'zurek', name: 'Żurek', x: -97, z: -52, a: '#8b8f98', b: '#4a4e57', eye: '#ffd23e' },
-  { id: 'pixel', name: 'Pixel', x: 126, z: 97, a: '#15161c', b: '#15161c', eye: '#ff3fe9' },
-  { id: 'ogorek', name: 'Ogórek', x: -222, z: 112, a: '#6f6a4c', b: '#37351f', eye: '#8dff1f' },
-  { id: 'kefir', name: 'Kefir', x: 181, z: -210, a: '#f2f2f5', b: '#f2f2f5', eye: '#38a8ff' },
-  { id: 'sezam', name: 'Sezam', x: -152, z: 222, y: 6.2, a: '#c9a26a', b: '#7a5628', eye: '#00e5ff' },
-  { id: 'szprotka', name: 'Szprotka', x: 58, z: 347, a: '#5c6675', b: '#c9d2de', eye: '#19ffb2' },
-  { id: 'mruczek', name: 'Mruczek', x: 152, z: -134, y: 6.2, a: '#3a2a22', b: '#1c130f', eye: '#ffb02e' },
-  { id: 'bigos', name: 'Bigos', x: -265, z: -181, a: '#a5552a', b: '#f0dcc4', eye: '#ffd23e' },
-  { id: 'neon', name: 'Neon', x: 282, z: 57, a: '#1b1030', b: '#5a2a9c', eye: '#ff3fe9' },
-  { id: 'krolowa', name: 'Królowa', x: -44, z: 14, a: '#d9d2c8', b: '#4d3a2e', eye: '#38a8ff' },
+  { id: 'paczek', x: 13, z: 96, a: '#d98a3a', b: '#8a4a1c', eye: '#8dff1f' },
+  { id: 'kluska', x: 21, z: -24, a: '#e9e4dc', b: '#b9a894', eye: '#00e5ff' },
+  { id: 'zurek', x: -97, z: -52, a: '#8b8f98', b: '#4a4e57', eye: '#ffd23e' },
+  { id: 'pixel', x: 126, z: 97, a: '#15161c', b: '#15161c', eye: '#ff3fe9' },
+  { id: 'ogorek', x: -222, z: 112, a: '#6f6a4c', b: '#37351f', eye: '#8dff1f' },
+  { id: 'kefir', x: 181, z: -210, a: '#f2f2f5', b: '#f2f2f5', eye: '#38a8ff' },
+  { id: 'sezam', x: -152, z: 222, y: 6.2, a: '#c9a26a', b: '#7a5628', eye: '#00e5ff' },
+  { id: 'szprotka', x: 58, z: 347, a: '#5c6675', b: '#c9d2de', eye: '#19ffb2' },
+  { id: 'mruczek', x: 152, z: -134, y: 6.2, a: '#3a2a22', b: '#1c130f', eye: '#ffb02e' },
+  { id: 'bigos', x: -265, z: -181, a: '#a5552a', b: '#f0dcc4', eye: '#ffd23e' },
+  { id: 'neon', x: 282, z: 57, a: '#1b1030', b: '#5a2a9c', eye: '#ff3fe9' },
+  { id: 'krolowa', x: -44, z: 14, a: '#d9d2c8', b: '#4d3a2e', eye: '#38a8ff' },
 ];
 export const STRAYS = LIST.length;
 type Mode = 'sit' | 'flee' | 'gone' | 'home';
@@ -130,7 +131,7 @@ export class Strays {
     return this.off ? 1 : 1 + this.count * 0.02;
   }
   names() {
-    return LIST.map((d) => ({ id: d.id, name: d.name, a: d.a, b: d.b, eye: d.eye, on: save.cats.includes(d.id), where: `${DISTRICTS[zoneOf(d.x, d.z)].name}${d.y ? ', on a roof' : ''}` }));
+    return LIST.map((d) => ({ id: d.id, a: d.a, b: d.b, eye: d.eye, on: save.cats.includes(d.id), where: ((z: string) => (d.y ? T.strays.roof(z) : z))(T.zones[zoneOf(d.x, d.z)].name) }));
   }
   reset() {
     this.k = 0;
@@ -199,12 +200,12 @@ export class Strays {
         s.t = 0;
         s.yaw = Math.atan2(-dx, -dz) + (Math.random() - 0.5);
         sound.play('hiss');
-        hud.pop(`${s.d.name} got scared`, 'small', 'red');
-        if (!this.told) hud.hint('Ride up to stray cats slowly'), (this.told = true);
+        hud.pop(T.strays.scared(T.cats[s.d.id].name), 'small', 'red');
+        if (!this.told) hud.hint(T.strays.slowly), (this.told = true);
       } else if (level && d < 5.2 && !this.g.fallen) here = s;
     }
     const slow = car.speed < 4;
-    hud.prompt('purr', here ? (slow ? `Hold to purr to ${here.d.name}` : 'Slow down, don’t scare the cat') : '', here && slow ? 'Q' : '');
+    hud.prompt('purr', here ? (slow ? T.strays.purr(T.cats[here.d.id].name) : T.strays.slow) : '', here && slow ? 'Q' : '');
     if (here && slow && input.purr) {
       this.k += dt / 1.9;
       this.purrT -= dt;
@@ -219,7 +220,7 @@ export class Strays {
     });
   }
   private tame(s: Stray) {
-    const { hud, sound, fx } = this.g;
+    const { hud, sound, fx } = this.g, cat = T.cats[s.d.id];
     this.k = 0;
     s.mode = 'home';
     s.obj.visible = false;
@@ -229,14 +230,14 @@ export class Strays {
     this.seat();
     fx.burst(40, s.x, s.y + 0.5, s.z, 3.5, [4, 0.9, 2.2], 0.05);
     sound.play('meow');
-    hud.pop(`${s.d.name} is coming with you`, 'big', 'orange');
-    hud.pop(TALENT[s.d.id].title, 'mid', 'cyan');
-    hud.hint(`${s.d.name}: ${TALENT[s.d.id].text}. Strays ${this.count} of ${STRAYS}`);
+    hud.pop(T.strays.joined(cat.name), 'big', 'orange');
+    hud.pop(cat.title, 'mid', 'cyan');
+    hud.hint(T.strays.about(cat.name, cat.text, this.count, STRAYS));
     hud.face('happy', 2.5);
     if (this.count === STRAYS) {
       save.bank += 1500;
       persist();
-      hud.pop('The whole family is here · +1,500 zł to your bank', 'mid', 'orange');
+      hud.pop(T.strays.family(coins(1500)), 'mid', 'orange');
     }
   }
 }

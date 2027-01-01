@@ -1,17 +1,20 @@
 import { STATIONS, type StationId } from '../core/stations';
+import { type Dict, T } from '../i18n';
+import { en } from '../i18n/en';
 import { damp } from '../core/util';
 import { ON_ROAD, type Take } from '../core/voice';
 import type { ZoneId } from '../world/district';
 import type { Game } from './ctx';
-import { type DjEvent, SAY } from './radio-lines';
 import { SETTINGS, type Save, persist, save } from './save';
 
+/** Повод для реплики. Сами слова — в T.dj. */
+export type DjEvent = keyof Dict['dj'];
 /** Насколько важна реплика: важная перебивает паузу между репликами. */
 const LOUD: Partial<Record<DjEvent, number>> = { start: 2, chase: 1, bikes: 2, busted: 2, boss: 3, win: 3, race: 1, cat: 1, trial: 2, fall: 1 };
 const CHANCE: Partial<Record<DjEvent, number>> = { fall: 0.55, fast: 0.45, drift: 0.4, near: 0.6, clear: 0.5, late: 0.7, swear: 0.5, night: 0.25, trick: 0.6 };
 
 /** Как режим радио называется в настройках. */
-export const radioName = (m: Save['radio']) => (m === 'auto' ? 'Auto' : m === 'off' ? 'Off' : STATIONS[m].name);
+export const radioName = (m: Save['radio']) => (m === 'auto' || m === 'off' ? T.set.radio[m] : STATIONS[m].name);
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 /** Радио: у каждого района своя станция, в погоне музыка ускоряется, ведущий комментирует поездку. */
@@ -22,6 +25,7 @@ export class Radio {
   private gap = 6;
   private idle = 40;
   private lineT = 0;
+  private line: [DjEvent, number] = ['start', 0];
   private take: Take | null = null;
   /** Важная новость, которая ждёт, пока договорят. */
   private later: { e: DjEvent; t: number } | null = null;
@@ -37,7 +41,7 @@ export class Radio {
     this.shut();
   }
   get label() {
-    return `Radio: ${radioName(save.radio)}`;
+    return T.set.station(radioName(save.radio));
   }
   /** Следующая станция по кругу. */
   next() {
@@ -52,6 +56,11 @@ export class Radio {
     $('dj').classList.remove('on');
   }
 
+  /** Сменился язык: подпись под голосом тоже. */
+  relabel() {
+    $('dj-text').textContent = T.dj[this.line[0]][this.line[1]];
+  }
+
   /** Повод сказать пару слов. Ведущий не болтает без остановки, не повторяется подряд и не перебивает ни себя, ни персонажей. */
   on(e: DjEvent) {
     if (this.quiet || save.radio === 'off' || this.g.sound.muted) return;
@@ -63,15 +72,17 @@ export class Radio {
     if (loud < 3 && this.gap > [0, 6, 14][loud]) return;
     if (Math.random() > (CHANCE[e] ?? 1)) return;
     let bag = this.used.get(e) ?? [];
-    if (!bag.length) bag = SAY[e].map((_, i) => i).sort(() => Math.random() - 0.5);
-    const text = SAY[e][bag.pop()!];
+    if (!bag.length) bag = en.dj[e].map((_, i) => i).sort(() => Math.random() - 0.5);
+    const i = bag.pop()!, text = T.dj[e][i];
     this.used.set(e, bag);
     this.gap = 24;
     this.idle = 45 + Math.random() * 30;
     this.lineT = 2.2 + text.length * 0.062;
     $('dj-text').textContent = text;
     $('dj').classList.add('on');
-    this.take = voice.say('dj', text, 2.5, ON_ROAD);
+    this.line = [e, i];
+    // Голос записан по-английски, переводится подпись.
+    this.take = voice.say('dj', en.dj[e][i], 2.5, ON_ROAD);
   }
 
   /** zone — где кот, heat — накал, boss — корпорация глушит эфир. */

@@ -1,23 +1,17 @@
+import { type Dict, T, coins, spoken } from '../i18n';
 import type { Pcat } from '../player/pcat';
-import { type Item, KITS, LIGHTS, RIMS, type Slot, stickerIcon, STICKERS, STICKERS_MAX } from '../player/looks';
+import { type Item, KITS, LIGHTS, itemName, RIMS, type Slot, stickerIcon, STICKERS, STICKERS_MAX } from '../player/looks';
 import { PAINTS } from '../player/paints';
 import type { Vehicle } from '../player/vehicle';
 import type { Sound } from '../core/audio';
 import type { CargoWatch } from './cargo';
 import type { Drones } from './drones';
-import { SEATS, TALENT, type Crew } from './crew';
+import { SEATS, type Crew } from './crew';
 import { persist, save } from './save';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const PRICE = [120, 240, 420, 700];
-const PARTS = [
-  { id: 'motor', name: 'Motor', text: 'Stronger pull, higher top speed' },
-  { id: 'tires', name: 'Tires', text: 'More grip, especially on wet roads' },
-  { id: 'cell', name: 'Power cell', text: 'Boost lasts longer' },
-  { id: 'coil', name: 'Drift coil', text: 'Drifts charge boost faster' },
-  { id: 'eye', name: 'Cyber eye', text: 'Hacks drones faster, from farther away' },
-  { id: 'case', name: 'Topcase', text: 'Cargo takes less damage' },
-] as const;
+const PARTS = ['motor', 'tires', 'cell', 'coil', 'eye', 'case'] as const satisfies readonly (keyof Dict['garage']['parts'])[];
 
 /** Значки обвесов: скутер в профиль и то, что на него добавлено. */
 const BODY = '<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="26" r="5.5"/><circle cx="51" cy="26" r="5.5"/><path d="M13 20l4-8h9M51 21l-7-13-5 1M44 13l2 11H25l-4-6 6-5h11"/></g>';
@@ -42,7 +36,7 @@ export class Garage {
   /** Базовое сцепление от шин: погода умножает его на своё. */
   grip = 1;
   /** Прирученные коты для полки в гараже. */
-  cats: () => { id: string; name: string; a: string; b: string; eye: string; on: boolean; where: string }[] = () => [];
+  cats: () => { id: keyof Dict['cats']; a: string; b: string; eye: string; on: boolean; where: string }[] = () => [];
   crew: Crew | null = null;
   private tab = 'up';
   constructor(private car: Vehicle, private pcat: Pcat, private drones: Drones, private cargo: CargoWatch, private sound: Sound) {
@@ -70,7 +64,7 @@ export class Garage {
     return true;
   }
   render() {
-    $('bank').textContent = `${Math.round(save.bank).toLocaleString('en-US')} zł`;
+    $('bank').textContent = coins(save.bank);
     const btn = (label: string, on: boolean, f: () => void, name: string) => {
       const b = document.createElement('button');
       b.className = 'buy';
@@ -87,15 +81,15 @@ export class Garage {
       return b;
     };
     $('parts').replaceChildren(
-      ...PARTS.map((p) => {
-        const li = document.createElement('li'), l = this.lvl(p.id), price = PRICE[l];
+      ...PARTS.map((id) => {
+        const li = document.createElement('li'), p = T.garage.parts[id], l = this.lvl(id), price = PRICE[l];
         const d = document.createElement('div'), n = document.createElement('strong'), s = document.createElement('small'), pips = document.createElement('span');
         n.textContent = p.name;
         s.textContent = p.text;
         d.append(n, s);
         pips.className = 'pips';
         for (let i = 0; i < 4; i++) pips.append(Object.assign(document.createElement('i'), { className: i < l ? 'on' : '' }));
-        li.append(d, pips, l >= 4 ? btn('Maxed', false, () => {}, `${p.name}: maxed`) : btn(`${price} zł`, save.bank >= price, () => this.spend(price) && (save.levels[p.id] = l + 1), `Upgrade ${p.name} for ${price} zł`));
+        li.append(d, pips, l >= 4 ? btn(T.garage.max, false, () => {}, T.garage.maxAria(p.name)) : btn(coins(price), save.bank >= price, () => this.spend(price) && (save.levels[id] = l + 1), T.garage.buyAria(p.name, spoken(price))));
         return li;
       }),
     );
@@ -104,18 +98,18 @@ export class Garage {
   }
   /** Одна вещь на полке: надеть, купить или узнать, за что её дают. */
   private wear(id: string, it: Item, on: boolean, pick: () => void) {
-    const own = !it.price && !it.win || save.owned.includes(id), b = document.createElement('button'), label = document.createElement('span'), pic = document.createElement('i');
+    const own = !it.price && !it.win || save.owned.includes(id), b = document.createElement('button'), label = document.createElement('span'), pic = document.createElement('i'), name = itemName(id), win = it.win ? T.wins[id as keyof Dict['wins']] : '';
     b.className = 'paint';
     b.setAttribute('aria-pressed', String(on));
     b.disabled = !own && !it.win && save.bank < it.price;
     if (!own && it.win) b.classList.add('locked');
-    label.textContent = it.name;
-    if (!own) label.append(Object.assign(document.createElement('small'), { textContent: it.win ? 'Prize' : `${it.price} zł` }));
-    b.setAttribute('aria-label', own ? it.name : it.win ? `${it.name}, prize: ${it.win}` : `${it.name}, ${it.price} zł`);
+    label.textContent = name;
+    if (!own) label.append(Object.assign(document.createElement('small'), { textContent: it.win ? T.garage.prize : coins(it.price) }));
+    b.setAttribute('aria-label', own ? name : it.win ? T.garage.prizeAria(name, win) : `${name}, ${spoken(it.price)}`);
     b.append(pic, label);
     b.onclick = () => {
       this.sound.play('ui');
-      if (!own && it.win) return void ($('look-tip').textContent = `${it.name}: ${it.win.replace(/^\w/, (c) => c.toLowerCase())}`);
+      if (!own && it.win) return void ($('look-tip').textContent = `${name}: ${win}`);
       if (!own && !this.spend(it.price)) return;
       if (!own) save.owned.push(id);
       $('look-tip').textContent = '';
@@ -151,7 +145,7 @@ export class Garage {
       const h = LIGHTS[id].hex, c = h === 'prism' ? 'conic-gradient(#ff2d55,#ffb020,#8dff1f,#00e5ff,#7a3cff,#ff2d55)' : h || (PAINTS[save.paint] ?? PAINTS.ember).seam;
       return `<b style="background:${c}"></b>`;
     });
-    $('stick-cap').textContent = `${L.stickers.length} of ${STICKERS_MAX} on`;
+    $('stick-cap').textContent = T.garage.stickers(L.stickers.length, STICKERS_MAX);
     $('stickers').replaceChildren(
       ...Object.entries(STICKERS).map(([id, it]) => {
         const on = L.stickers.includes(id);
@@ -176,16 +170,16 @@ export class Garage {
   }
   private renderCats() {
     const cats = this.cats(), n = cats.filter((c) => c.on).length, crew = this.crew?.ids ?? [];
-    $('cats-cap').textContent = n ? `Pick ${SEATS} for the shift. Strays found: ${n} of ${cats.length}, +${n * 2}% to every order` : `Strays found: 0 of ${cats.length}. Ride up slowly and purr`;
+    $('cats-cap').textContent = n ? T.garage.crew(SEATS, n, cats.length, n * 2) : T.garage.noCats(cats.length);
     $('cats').replaceChildren(
       ...cats.map((c) => {
-        const li = document.createElement('li'), b = document.createElement('button'), t = TALENT[c.id], on = crew.includes(c.id);
+        const li = document.createElement('li'), b = document.createElement('button'), t = T.cats[c.id], on = crew.includes(c.id);
         b.className = 'cat';
         b.disabled = !c.on;
         if (c.on) b.setAttribute('aria-pressed', String(on));
         b.innerHTML = `<svg viewBox="0 0 32 30" aria-hidden="true"><path d="M4 2l7 6h10l7-6v14a12 12 0 0 1-24 0z" fill="${c.on ? c.a : 'rgba(255,233,214,.13)'}"/>${c.on ? `<path d="M13 8h6l-3 6z" fill="${c.b}"/><circle cx="11" cy="16" r="2.4" fill="${c.eye}"/><circle cx="21" cy="16" r="2.4" fill="${c.eye}"/>` : ''}</svg><span><strong></strong><small></small></span>`;
-        b.querySelector('strong')!.textContent = c.on ? `${c.name} · ${t.title}` : t.title;
-        b.querySelector('small')!.textContent = c.on ? t.text : `Not found yet: ${c.where}`;
+        b.querySelector('strong')!.textContent = c.on ? `${t.name} · ${t.title}` : t.title;
+        b.querySelector('small')!.textContent = c.on ? t.text : T.garage.notFound(c.where);
         b.onclick = () => {
           this.crew?.toggle(c.id);
           this.sound.play(on ? 'ui' : 'meow');

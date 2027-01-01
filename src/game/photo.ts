@@ -1,12 +1,12 @@
 import { inClaude, use } from '../core/host';
+import { T } from '../i18n';
 import { clamp, damp, wrapAngle } from '../core/util';
 import type { Mood } from '../player/cat';
 import type { Pipeline } from '../render/pipeline';
 import type { Game } from './ctx';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const FILTERS = ['Clean', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyber eye'];
-const MOODS: [Mood, string][] = [['smirk', 'Smirk'], ['angry', 'Fierce'], ['happy', 'Happy'], ['shock', 'Shocked']];
+const MOODS: readonly Mood[] = ['smirk', 'angry', 'happy', 'shock'];
 
 /** Сохранение файлов, когда игра открыта как артефакт Claude: обычное скачивание там запрещено. */
 interface Saver { save(f: { filename: string; data: Blob }): Promise<unknown> }
@@ -25,15 +25,15 @@ export class Photo {
   private saver: Saver | null = null;
 
   constructor(private g: Game, private pipe: Pipeline, private subject: () => { x: number; y: number; z: number }) {
-    const chips = (id: string, names: string[], f: (i: number) => void) =>
-      $(id).replaceChildren(...names.map((n, i) => {
+    const chips = (id: string, n: number, f: (i: number) => void) =>
+      $(id).replaceChildren(...Array.from({ length: n }, (_, i) => {
         const b = document.createElement('button');
-        b.textContent = n;
         b.onclick = () => (f(i), b.blur());
         return b;
       }));
-    chips('photo-filters', FILTERS, (i) => this.setFilter(i));
-    chips('photo-moods', MOODS.map((m) => m[1]), (i) => this.setMood(MOODS[i][0]));
+    chips('photo-filters', T.photo.filters.length, (i) => this.setFilter(i));
+    chips('photo-moods', MOODS.length, (i) => this.setMood(MOODS[i]));
+    this.relabel();
     for (const id of ['photo-fov', 'photo-roll', 'photo-speed']) $(id).addEventListener('input', () => this.lens());
     $('photo-save').onclick = () => ($('photo-save').blur(), void this.save());
     $('photo-close').onclick = () => this.onClose();
@@ -73,6 +73,12 @@ export class Photo {
     addEventListener('wheel', (e) => this.on && (this.to.dist = clamp(this.to.dist * Math.exp(e.deltaY * 0.0011), 1.1, 16)), { passive: true });
   }
 
+  /** Подписи кнопок на текущем языке. */
+  relabel() {
+    [...$('photo-filters').children].forEach((b, i) => (b.textContent = T.photo.filters[i]));
+    [...$('photo-moods').children].forEach((b, i) => (b.textContent = T.photo.moods[MOODS[i]]));
+  }
+
   open() {
     const p = this.subject(), c = this.g.camera.position, dx = c.x - p.x, dz = c.z - p.z, dy = c.y - p.y;
     this.on = true;
@@ -101,7 +107,7 @@ export class Photo {
   }
   private setMood(m: Mood | null) {
     this.mood = m;
-    [...$('photo-moods').children].forEach((b, k) => b.setAttribute('aria-pressed', String(MOODS[k][0] === m)));
+    [...$('photo-moods').children].forEach((b, k) => b.setAttribute('aria-pressed', String(MOODS[k] === m)));
   }
   private lens() {
     this.g.camera.fov = Number($<HTMLInputElement>('photo-fov').value);
@@ -115,7 +121,7 @@ export class Photo {
     const { input, camera: cam, city } = this.g;
     this.to.yaw += (input.held('KeyA') - input.held('KeyD')) * 1.5 * dt;
     this.to.pitch = clamp(this.to.pitch + (input.held('KeyW') - input.held('KeyS')) * 0.9 * dt, -0.32, 1.35);
-    for (let i = 0; i < FILTERS.length; i++) if (input.hit(`Digit${i + 1}`)) this.setFilter(i);
+    for (let i = 0; i < T.photo.filters.length; i++) if (input.hit(`Digit${i + 1}`)) this.setFilter(i);
     if (input.hit('KeyH')) $('photo').classList.toggle('bare');
     if (input.hit('Enter') && !(document.activeElement instanceof HTMLButtonElement)) void this.save();
     this.yaw += wrapAngle(this.to.yaw - this.yaw) * (1 - Math.exp(-12 * dt));
@@ -147,7 +153,7 @@ export class Photo {
     g.fillText('CYBERCAT', c.width - 28 * k, c.height - 46 * k);
     g.font = `600 ${15 * k}px "Tektur Variable", sans-serif`;
     g.fillStyle = '#ffe9d6';
-    g.fillText('Neo-Kraków, CE-86', c.width - 28 * k, c.height - 24 * k);
+    g.fillText(T.photo.sign, c.width - 28 * k, c.height - 24 * k);
     return new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
   }
   private busy = false;

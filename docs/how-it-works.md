@@ -54,7 +54,21 @@ himself included; the biggest news waits until he is free. The music gets quiete
 voice in mid-word, and skipping a line silences it.
 
 The name of a recording is calculated from the words themselves (`src/core/voice-id.ts`). Change the text, and the old
-recording no longer matches it, so a voice can never say something other than what is on the screen.
+recording no longer matches it, so a voice can never say something the text does not. The voices are always English: in
+Polish and Ukrainian the caption is a translation, and the recording is still found by the English line.
+
+## Three languages
+
+Every word the player sees lives in a dictionary in `src/i18n`: `en.ts`, `pl.ts` and `uk.ts`, with the story and the radio in
+separate files. The English dictionary sets the shape and the other two must match it, so a missing line breaks the build
+instead of showing up empty. Sentences with numbers are functions, which lets each language pick its own word forms and word
+order. Fixed texts in `index.html` carry a key, and the build stops at a key the dictionary does not know.
+
+Language never touches the game itself. Orders, saves, ghosts and the daily run keep keys and numbers and turn them into words
+only when they are shown. That is why a switch in the middle of a shift changes the words and nothing else.
+
+The catcoin sign next to every price is a letter of its own in a tiny font, drawn by `scripts/coin.mjs`. It can stand in any
+text, in any language, and takes the colour and size of the words around it.
 
 ## Ghosts, replays and the daily run
 

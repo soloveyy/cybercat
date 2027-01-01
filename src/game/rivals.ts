@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GRID, PITCH, col } from '../config';
+import { type Dict, T, coins } from '../i18n';
 import { clamp, rng, wrapAngle } from '../core/util';
 import type { Fur } from '../player/cat';
 import { glowMaterial } from '../render/glsl';
@@ -10,11 +11,12 @@ import { Rider } from './rider';
 import { persist, save } from './save';
 import { type ZoneId, zoneOf } from '../world/district';
 
-interface Gang { id: string; home: ZoneId; name: string; look: string; fur: Fur; color: string; prize: number; skill: number; taunt: string }
+/** Названия банд не переводятся, насмешки — в T.race.taunts. */
+interface Gang { id: keyof Dict['race']['taunts']; home: ZoneId; name: string; look: string; fur: Fur; color: string; prize: number; skill: number }
 const GANGS: Gang[] = [
-  { id: 'magpies', home: 'kazimierz', name: 'Kazimierz Magpies', look: 'mirror', fur: { base: '#3a3d46', edge: '#1c1e25', stripe: '#d9dde6', cheek: '#767d8c' }, color: '#dfe6f2', prize: 240, skill: 0, taunt: 'Shiny scooter. We’ll take it.' },
-  { id: 'rats', home: 'huta', name: 'Huta Rats', look: 'toxic', fur: { base: '#8f8d84', edge: '#6b695f', stripe: '#3f4038', cheek: '#7fae3a' }, color: '#8dff1f', prize: 320, skill: 1.2, taunt: 'Nobody outruns Huta.' },
-  { id: 'dragons', home: 'podgorze', name: 'Podgórze Dragons', look: 'vistula', fur: { base: '#4a78c9', edge: '#2d4f97', stripe: '#132a5e', cheek: '#39d0e8' }, color: '#00b4ff', prize: 420, skill: 2.4, taunt: 'We breathe fire, kitten.' },
+  { id: 'magpies', home: 'kazimierz', name: 'Kazimierz Magpies', look: 'mirror', fur: { base: '#3a3d46', edge: '#1c1e25', stripe: '#d9dde6', cheek: '#767d8c' }, color: '#dfe6f2', prize: 240, skill: 0 },
+  { id: 'rats', home: 'huta', name: 'Huta Rats', look: 'toxic', fur: { base: '#8f8d84', edge: '#6b695f', stripe: '#3f4038', cheek: '#7fae3a' }, color: '#8dff1f', prize: 320, skill: 1.2 },
+  { id: 'dragons', home: 'podgorze', name: 'Podgórze Dragons', look: 'vistula', fur: { base: '#4a78c9', edge: '#2d4f97', stripe: '#132a5e', cheek: '#39d0e8' }, color: '#00b4ff', prize: 420, skill: 2.4 },
 ];
 interface Gate { x: number; z: number; dx: number; dz: number; node: [number, number] }
 export type RaceState = 'off' | 'grid' | 'run';
@@ -144,12 +146,12 @@ export class Rivals extends Bikes {
     this.archCol.copy(col(this.gang.color, 1.25));
     orders.guide = this.guide();
     hud.pop(this.gang.name, 'mid', 'cyan');
-    hud.hint(`“${this.gang.taunt}” First place takes ${this.gang.prize} zł. The shift clock is stopped`);
+    hud.hint(T.race.brief(T.race.taunts[this.gang.id], coins(this.gang.prize)));
     sound.play('ui');
   }
   private guide(): Stop {
     const g = this.gates[this.gate];
-    return { x: g.x, z: g.z, a: g.node, b: g.node, side: [0, 0], name: 'Gate' };
+    return { x: g.x, z: g.z, a: g.node, b: g.node, side: [0, 0], name: () => T.race.gate };
   }
 
   update(dt: number) {
@@ -159,7 +161,7 @@ export class Rivals extends Bikes {
       this.beacon.update(this.g.time, this.g.car.pos);
       const s = this.spot;
       const here = !!s && !orders.current && Math.hypot(s.x - car.pos.x, s.z - car.pos.z) < 11 && !this.raid && !this.hold;
-      hud.prompt('race', here ? `Race the ${this.gang.name} for ${this.gang.prize} zł` : '');
+      hud.prompt('race', here ? T.race.offer(this.gang.name, coins(this.gang.prize)) : '');
       if (here && input.hit('KeyF') && !this.g.fallen) return this.start();
       this.attack(dt);
       return;
@@ -170,7 +172,7 @@ export class Rivals extends Bikes {
       const n = Math.ceil(this.count - 0.4);
       if (n !== this.lastN) {
         this.lastN = n;
-        hud.pop(n > 0 ? String(n) : 'Go', 'big', n > 0 ? 'orange' : 'cyan');
+        hud.pop(n > 0 ? String(n) : T.ride.go, 'big', n > 0 ? 'orange' : 'cyan');
         sound.play(n > 0 ? 'tick' : 'turbo');
         if (n <= 0) this.state = 'run';
       }
@@ -265,7 +267,7 @@ export class Rivals extends Bikes {
       this.knock(c, nx * p * 0.8, nz * p * 0.8, p);
       this.g.earn(pay);
       this.g.style(30);
-      this.g.hud.pop(`Rival down +${pay} zł`, 'mid', 'cyan');
+      this.g.hud.pop(T.race.down(coins(pay)), 'mid', 'cyan');
       this.g.hud.face('angry', 1.4);
     } else {
       c.x += nx * 0.25;
@@ -298,8 +300,8 @@ export class Rivals extends Bikes {
       if (!n) return void (this.raidIn = 3);
       this.raid = 24;
       this.gang = gang;
-      hud.pop(`${gang.name} want your package`, 'mid', 'red');
-      hud.hint('Ram them sideways or boost into them to knock them down');
+      hud.pop(T.race.want(gang.name), 'mid', 'red');
+      hud.hint(T.race.ram);
       sound.play('honk', 1);
       return;
     }
@@ -336,7 +338,7 @@ export class Rivals extends Bikes {
         car.vel.z += nz * 5;
         car.wobble = 1;
         this.g.hurt(0.07);
-        hud.pop('They hit the box', 'small', 'red');
+        hud.pop(T.race.box, 'small', 'red');
         sound.play('crash', 0.5);
         this.g.chase.kick(0.35);
         this.g.fx.burst(16, (car.pos.x + c.x) / 2, 0.9, (car.pos.z + c.z) / 2, 4, [6, 2.4, 0.5]);

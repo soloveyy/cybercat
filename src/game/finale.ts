@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PITCH, RIVER_Z } from '../config';
+import { T, coins } from '../i18n';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util';
 import { glowMaterial } from '../render/glsl';
 import type { Ramp } from '../world/map';
@@ -19,7 +20,6 @@ const WAY: [number, number][] = [[3, -2], [3, 2], [-2, 3], [-2, -1]];
 const RAMP: Ramp = { x: 0, z: 318, yaw: 0, len: 31, w: 9, h: 9 };
 /** Полёт через Вислу: время и точка посадки на террасе замка. */
 const FLY = 5.2, LAND = { y: 14, z: RIVER_Z + 240 }, LIFE = 9, OPEN = 6.5;
-const SAY = ['ZOFIA: “That was company property.”', 'ZOFIA: “Recalculating. Adding fire.”', 'ZOFIA: “Courier, please. Think of the paperwork.”'];
 
 /** Финал: дрон-надзиратель гонит кота через город, пока тот не прыгнет через Вислу. */
 export class Finale {
@@ -73,7 +73,7 @@ export class Finale {
     this.group.add(this.laser);
     this.buildRamp();
     // Место вызова: площадка у Старого города.
-    this.spot = { x: -PITCH * 1.5, z: -PITCH - 6, a: [-2, -1], b: [-1, -1], side: [0, 1], name: 'OVERSEER' };
+    this.spot = { x: -PITCH * 1.5, z: -PITCH - 6, a: [-2, -1], b: [-1, -1], side: [0, 1], name: () => 'OVERSEER' };
     this.beacon.group.visible = false;
     this.boss.splash = (x, z, big) => this.splash(x, z, big);
   }
@@ -207,8 +207,8 @@ export class Finale {
     chase.kick(0.6);
     hud.clear();
     hud.pop('OVERSEER 01', 'big', 'red');
-    hud.pop(this.beaten ? 'Rematch' : 'KRAKORP sent the big one', 'mid', 'orange');
-    hud.hint('ZOFIA: “Your refusal has arrived, courier.” Keep moving and dodge the red circles');
+    hud.pop(this.beaten ? T.finale.rematch : T.finale.first, 'mid', 'orange');
+    hud.hint(T.finale.brief);
     hud.face('worried', 2);
   }
   private set(m: 'come' | 'fire' | 'open' | 'reel', t: number) {
@@ -219,8 +219,8 @@ export class Finale {
   private guide() {
     const [i, j] = this.phase === 'final' ? [0, 1] : WAY[this.way % WAY.length];
     this.g.orders.guide = this.phase === 'final' && this.way < 0
-      ? { x: 0, z: RAMP.z + RAMP.len, a: [0, 3], b: [0, 4], side: [0, 0], name: 'Ramp' }
-      : { x: i * PITCH, z: j * PITCH, a: [i, j], b: [i, j], side: [0, 0], name: 'This way' };
+      ? { x: 0, z: RAMP.z + RAMP.len, a: [0, 3], b: [0, 4], side: [0, 0], name: () => T.finale.ramp }
+      : { x: i * PITCH, z: j * PITCH, a: [i, j], b: [i, j], side: [0, 0], name: () => T.finale.way };
   }
   /** Точка на маршруте впереди кота и направление улицы в ней. */
   private along(d: number) {
@@ -280,7 +280,7 @@ export class Finale {
       b.obj.scale.setScalar(0.6 + (1 - (1 - b.t) ** 3) * (b.obj.userData.r as number));
       b.obj.visible = b.t < 1;
     }
-    const task = this.phase === 'jump' ? (this.dead ? 'Down it goes' : 'Hack the eye') : this.phase === 'final' ? (this.way < 0 ? 'Hit the ramp' : 'Ride to the river') : this.mode === 'open' ? 'Eye open: hack it' : 'Dodge and keep riding';
+    const task = this.phase === 'jump' ? (this.dead ? T.finale.falls : T.finale.hackEye) : this.phase === 'final' ? (this.way < 0 ? T.finale.toRamp : T.finale.toRiver) : this.mode === 'open' ? T.finale.eyeOpen : T.finale.dodge;
     hud.boss({ shields: this.shields, lives: this.lives, max: this.max, task, hot: this.mode === 'open' || (this.phase === 'jump' && !this.dead) });
     if (orders.guide === null) this.guide();
   }
@@ -294,7 +294,7 @@ export class Finale {
     if (!this.beacon.group.userData.set) (this.beacon.group.userData.set = 1), this.beacon.place(s.x, s.z, city.map.heightAt(s.x, s.z), '#ff2d3f');
     this.beacon.update(time, car.pos);
     const here = Math.hypot(s.x - car.pos.x, s.z - car.pos.z) < 11 && !this.g.fallen;
-    hud.prompt('boss', here ? (this.flags.end === 'corp' ? 'Tear up the KRAKORP contract' : this.beaten ? 'Rematch with the OVERSEER' : 'Call the OVERSEER out') : '');
+    hud.prompt('boss', here ? (this.flags.end === 'corp' ? T.finale.tear : this.beaten ? T.finale.again : T.finale.call) : '');
     if (!here || !input.hit('KeyF')) return;
     this.flags.end = 'free';
     persist();
@@ -331,15 +331,15 @@ export class Finale {
       this.way++;
       sound.play('gate');
       car.boost = Math.min(1, car.boost + 0.25);
-      if (this.lives < this.max) this.lives++, hud.pop('+1 life', 'small', 'orange');
+      if (this.lives < this.max) this.lives++, hud.pop(T.finale.life, 'small', 'orange');
       if (!this.toRiver()) this.guide();
     } else if (this.phase === 'final' && this.way >= 0 && Math.hypot(g.x - car.pos.x, g.z - car.pos.z) < 15) {
       this.way = -1;
       this.guide();
       car.boost = 1;
       sound.play('turbo');
-      hud.pop('Floor it', 'big', 'cyan');
-      hud.hint('bez_imienia: “Hard-light ramp at the river. Do not brake.”');
+      hud.pop(T.finale.floorIt, 'big', 'cyan');
+      hud.hint(T.finale.rampTip);
     }
   }
   /** Щитов больше нет и районы пройдены: путь к реке открыт. */
@@ -349,8 +349,8 @@ export class Finale {
     this.way = 0;
     this.setRamp(true);
     this.guide();
-    this.g.hud.pop('Ride to the Vistula', 'big', 'cyan');
-    this.g.hud.hint('No shields left. Take it over the river and finish it in the air');
+    this.g.hud.pop(T.finale.vistula, 'big', 'cyan');
+    this.g.hud.hint(T.finale.vistulaTip);
     return true;
   }
 
@@ -373,8 +373,8 @@ export class Finale {
       else if (this.shields > 0) {
         this.set('open', OPEN + (this.flags.key === 'grid' ? 2.5 : 0));
         sound.play('scan');
-        hud.pop('Its eye is open', 'mid', 'cyan');
-        if (this.hackT++ < 2) hud.hint('Hold E to hack the open eye before it cools down');
+        hud.pop(T.finale.opened, 'mid', 'cyan');
+        if (this.hackT++ < 2) hud.hint(T.tips.openEye);
       } else this.set('reel', 2.2);
     } else if (this.modeT <= 0 && this.hack < 0.5) this.set('come', 0.6);
   }
@@ -486,7 +486,7 @@ export class Finale {
     hud.face('worried', 1.6);
     fx.burst(30, car.pos.x, car.pos.y + 0.8, car.pos.z, 6, [6, 2.2, 0.4], 0.05);
     if (this.lives <= 0) return this.lose();
-    hud.pop(this.lives === 1 ? 'One more hit and you’re out' : 'Hit', 'mid', 'red');
+    hud.pop(this.lives === 1 ? T.finale.lastHit : T.finale.hit, 'mid', 'red');
     sound.play('crash', 0.8);
     if (direct) return this.g.fall(11, car.vel.x + nx * 2, car.vel.z + nz * 2, 4.5);
     const l = Math.hypot(nx, nz) || 1;
@@ -497,9 +497,9 @@ export class Finale {
   private lose() {
     const { car, hud, sound } = this.g;
     sound.play('fail');
-    hud.pop('Shut down', 'big', 'red');
-    hud.pop('The OVERSEER waits in the Old Town', 'mid', 'orange');
-    hud.hint(this.shields < 3 ? 'Ride up to the red light when you’re ready to try again' : 'Dodge the red circles, then hold E on the open eye');
+    hud.pop(T.finale.lost, 'big', 'red');
+    hud.pop(T.finale.waits, 'mid', 'orange');
+    hud.hint(this.shields < 3 ? T.finale.retry : T.tips.dodge);
     this.g.traffic.share = 1;
     this.reset();
     this.onLose();
@@ -521,9 +521,9 @@ export class Finale {
     car.boost = Math.min(1, car.boost + 0.4);
     this.g.earn(100);
     this.g.style(60);
-    hud.pop(this.shields ? 'Shield torn off' : 'No shields left', 'big', 'cyan');
-    hud.pop('+100 zł', 'mid', 'orange');
-    hud.hint(SAY[n]);
+    hud.pop(this.shields ? T.finale.shield : T.finale.noShields, 'big', 'cyan');
+    hud.pop(`+${coins(100)}`, 'mid', 'orange');
+    hud.hint(T.quote('ZOFIA', T.finale.zofia[n]));
     hud.face('wink', 2);
     this.set('reel', 4);
     this.toRiver();
@@ -546,8 +546,8 @@ export class Finale {
     sound.play('boom', 0.5);
     chase.kick(0.5);
     this.side = 0.3;
-    this.g.orders.guide = { x: 0, z: LAND.z, y: LAND.y, a: [0, 4], b: [0, 7], side: [0, 0], name: 'Wawel' };
-    hud.pop('Over the Vistula', 'big', 'cyan');
+    this.g.orders.guide = { x: 0, z: LAND.z, y: LAND.y, a: [0, 4], b: [0, 7], side: [0, 0], name: () => T.finale.wawel };
+    hud.pop(T.finale.over, 'big', 'cyan');
   }
   private jump(dt: number, real: number) {
     const { car, hud, sound, fx } = this.g, o = this.boss.obj;
@@ -562,13 +562,13 @@ export class Finale {
       _d.set(car.pos.x + (1 - k) * -26 + k * 1.5, car.pos.y + (1 - k) * -12 + k * 2.6, car.pos.z + (1 - k) * -30 + k * 21);
       o.position.lerp(_d, 1 - Math.exp(-(3 + k * 14) * real));
       o.rotation.set(0.1, damp(o.rotation.y, Math.PI, 5, real), Math.sin(this.g.time * 3) * 0.08);
-      if (this.jt > 0.9 && this.hackT < 90) (this.hackT = 90), hud.hint('Hold E to hack it. Now');
+      if (this.jt > 0.9 && this.hackT < 90) (this.hackT = 90), hud.hint(T.tips.now);
       if (this.jt > 3.1) {
         // Не успел: удар корпусом, кот падает в реку.
         this.missed = true;
         car.vel.set(0, -16, 9);
         sound.play('emp');
-        hud.pop('Swatted', 'big', 'red');
+        hud.pop(T.finale.swatted, 'big', 'red');
         hud.face('worried', 3);
         this.explode(car.pos.x, car.pos.y, car.pos.z + 2, 4);
       }
@@ -592,8 +592,8 @@ export class Finale {
       this.g.chase.snap(car);
       this.safe = 3;
       this.set('reel', 6);
-      hud.pop('Again', 'big', 'orange');
-      hud.hint('In the air, hold E to hack the eye until it breaks');
+      hud.pop(T.finale.onceMore, 'big', 'orange');
+      hud.hint(T.tips.air);
     }
   }
   private side = 0.3;
@@ -635,7 +635,7 @@ export class Finale {
     sound.play('boom', 1);
     sound.play('glass');
     chase.kick(0.9);
-    hud.pop('OVERSEER down', 'big', 'orange');
+    hud.pop(T.finale.down, 'big', 'orange');
     hud.hint('');
     hud.face('happy', 5);
   }

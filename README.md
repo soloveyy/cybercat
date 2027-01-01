@@ -36,6 +36,9 @@ Open the address it prints and choose **Start shift**. The first shift is a shor
 
 On a phone the game shows its own touch controls. Hold the phone sideways.
 
+The game speaks **English, Polish and Ukrainian**. It starts in the language of your browser, or in English if it does not
+know that one, and you can switch in the settings at any moment, even in the middle of a shift.
+
 ## What is in the city
 
 ![A delivery at 105 km/h through Kazimierz](screenshots/delivery.jpg)
@@ -46,17 +49,18 @@ On a phone the game shows its own touch controls. Hold the phone sideways.
   bikes.
 - **A story with choices**, and a finale against OVERSEER 01, a drone the size of a bus, that ends in a jump across the Vistula.
 - **Voices**: DJ Midnight comments on your ride over the radio, and the six characters of the story speak their lines.
+  The voices are in English; the captions follow the language of the game.
 - **Three rival gangs** to race, **four district trials** with medals, and a **daily run** with the same orders and weather
   for everyone.
 - **Twelve stray cats** to find and tame. Two of them ride along and help, each in its own way.
-- **A living street**: trams, barges, traffic jams, crashes, and passers-by who grumble at you in Polish. The grumbling
-  is text only and family-friendly. Uncensored street talk for adults is off by default and sits in the settings.
+- **A living street**: trams, barges, traffic jams, crashes, and passers-by who grumble at you in Polish, or in Ukrainian if
+  you play in Ukrainian. The grumbling is text only and family-friendly. Uncensored street talk for adults is off by default and sits in the settings.
 - **Falls that hurt**: hit something hard and the cat flies off the scooter, and the parcel suffers.
 - **Replays** of the best moments of a shift, and a photo mode with six filters.
 
 ![OVERSEER 01 opens its eye above the street](screenshots/overseer.jpg)
 
-Money from deliveries goes into the garage: six upgrades, paint, body kits and stickers.
+Deliveries pay in catcoins, and catcoins go into the garage: six upgrades, paint, body kits and stickers.
 
 ![The garage](screenshots/garage.jpg)
 
@@ -81,16 +85,17 @@ with [ElevenLabs](https://elevenlabs.io). For the details, read [How CYBERCAT wo
 | `src/game/daily.ts`, `ghost.ts`, `replay.ts` | Daily run, ghost rider and replays |
 | `src/core/audio.ts`, `stations.ts` | Engine, effects and five radio stations |
 | `src/core/voice.ts`, `samples.ts` | Voices, and loading of recorded sounds |
-| `src/game/radio-lines.ts`, `chapters.ts` | Everything DJ Midnight and the story characters say |
-| `scripts/` | Records voices and effects with ElevenLabs |
+| `src/i18n/` | Every word the player sees, in three languages. `en-story.ts` holds what DJ Midnight and the characters say |
+| `src/game/street.ts` | What the street shouts, in Polish and Ukrainian |
+| `scripts/` | Records voices and effects with ElevenLabs, draws the catcoin sign |
 | `src/render/` | Reflections, glow, camera and automatic resolution |
 
 Comments in the code are in Russian.
 
 ### Recording the voices
 
-The game does not need a key: the recordings are already in the repository. After you change a line in `radio-lines.ts` or
-`chapters.ts`, record it again with your own ElevenLabs key, kept in an `.env` file outside the project. You also need
+The game does not need a key: the recordings are already in the repository. After you change an English line in
+`src/i18n/en-story.ts`, record it again with your own ElevenLabs key, kept in an `.env` file outside the project. You also need
 `ffmpeg`.
 
 ```bash

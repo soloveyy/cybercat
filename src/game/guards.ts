@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GRID, HALF_ROAD, NO_REFLECT, PITCH, PLAZA } from '../config';
+import { T, coins } from '../i18n';
 import { clamp, toAxis, wrapAngle } from '../core/util';
 import type { Fur } from '../player/cat';
 import { glowMaterial } from '../render/glsl';
@@ -103,7 +104,7 @@ export class Guards extends Bikes {
     if (this.more < 1 || this.force >= SQUAD) return;
     this.more = 0;
     this.force++;
-    this.g.hud.pop('Security called backup', 'mid', 'red');
+    this.g.hud.pop(T.guards.backup, 'mid', 'red');
   }
   start() {
     this.state = 'hunt';
@@ -111,8 +112,8 @@ export class Guards extends Bikes {
     this.rage = 1;
     this.spawnT = this.cold = this.bust = this.more = 0;
     this.seenAt.copy(this.g.car.pos);
-    this.g.hud.pop('KRAKORP security is after you', 'mid', 'red');
-    if (!this.told) this.g.hud.hint('Their bikes don’t fit in alleys and can’t climb roofs. Get out of sight, or ram them'), (this.told = true);
+    this.g.hud.pop(T.guards.start, 'mid', 'red');
+    if (!this.told) this.g.hud.hint(T.tips.bikes), (this.told = true);
     this.onStart();
   }
   private end(how: ChaseEnd, fine = 0) {
@@ -155,7 +156,7 @@ export class Guards extends Bikes {
     this.rest -= dt;
     if (!this.active) {
       this.rage = Math.max(0, this.rage - dt * 0.022);
-      hud.wanted(this.rage > 0.3 ? { text: 'Trouble', k: this.rage, mode: 'warn' } : null);
+      hud.wanted(this.rage > 0.3 ? { text: T.guards.trouble, k: this.rage, mode: 'warn' } : null);
       return;
     }
     const on = Math.sin(time * 13) > 0;
@@ -198,7 +199,7 @@ export class Guards extends Bikes {
       this.cold += dt * (this.dark ? 1.7 : 1) * (reach ? 1 : 1.35);
       if (this.cold >= COLD) return this.end('free');
     }
-    hud.wanted(this.bust > 0.08 ? { text: 'Keep moving', k: this.bust, mode: 'bust' } : this.state === 'search' ? { text: 'Stay hidden', k: this.cold / COLD, mode: 'hide' } : { text: 'Wanted', k: 1, mode: 'hunt' });
+    hud.wanted(this.bust > 0.08 ? { text: T.guards.move, k: this.bust, mode: 'bust' } : this.state === 'search' ? { text: T.guards.hide, k: this.cold / COLD, mode: 'hide' } : { text: T.guards.wanted, k: 1, mode: 'hunt' });
   }
 
   private busted() {
@@ -230,7 +231,7 @@ export class Guards extends Bikes {
       car.vel.z += nz * 5;
       car.wobble = 1;
       this.g.hurt(0.05);
-      hud.pop('Security hit you', 'small', 'red');
+      hud.pop(T.guards.hit, 'small', 'red');
       sound.play('crash', 0.5);
       chase.kick(0.35);
       fx.burst(16, (car.pos.x + c.x) / 2, 0.9, (car.pos.z + c.z) / 2, 4, [6, 2.4, 0.5]);
@@ -275,7 +276,7 @@ export class Guards extends Bikes {
     this.knock(c, nx * p * 0.8, nz * p * 0.8, p);
     this.g.earn(pay);
     this.g.style(35);
-    this.g.hud.pop(`Guard down +${pay} zł`, 'mid', 'cyan');
+    this.g.hud.pop(T.guards.down(coins(pay)), 'mid', 'cyan');
     this.g.hud.face('angry', 1.4);
     if (--this.force <= 0) this.lastDown();
   }

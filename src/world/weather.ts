@@ -1,15 +1,16 @@
 import * as THREE from 'three';
+import { T } from '../i18n';
 import { clamp, damp, rng, wrapAngle } from '../core/util';
 import { shared } from '../render/glsl';
 
 /** Дождь в игре не идёт: он мешал смотреть на дорогу. Асфальт бывает мокрым, гроза — сухой. */
 export type Sky = 'wet' | 'storm' | 'clear' | 'fog';
-interface Kind { label: string; cloud: number; wet: number; fog: number; grip: number; next: Sky[] }
+interface Kind { cloud: number; wet: number; fog: number; grip: number; next: Sky[] }
 const KINDS: Record<Sky, Kind> = {
-  wet: { label: 'Wet roads', cloud: 1, wet: 1, fog: 1, grip: 1, next: ['storm', 'clear', 'fog'] },
-  storm: { label: 'Thunder: slippery roads', cloud: 2.4, wet: 1.35, fog: 1.45, grip: 0.84, next: ['wet', 'wet', 'fog'] },
-  clear: { label: 'Clear sky: roads are drying', cloud: 0, wet: 0.66, fog: 0.62, grip: 1.1, next: ['wet', 'fog', 'wet'] },
-  fog: { label: 'Fog: drones see worse', cloud: 0.12, wet: 0.8, fog: 3.1, grip: 1, next: ['clear', 'wet'] },
+  wet: { cloud: 1, wet: 1, fog: 1, grip: 1, next: ['storm', 'clear', 'fog'] },
+  storm: { cloud: 2.4, wet: 1.35, fog: 1.45, grip: 0.84, next: ['wet', 'wet', 'fog'] },
+  clear: { cloud: 0, wet: 0.66, fog: 0.62, grip: 1.1, next: ['wet', 'fog', 'wet'] },
+  fog: { cloud: 0.12, wet: 0.8, fog: 3.1, grip: 1, next: ['clear', 'wet'] },
 };
 /** Полный круг закат — ночь — рассвет, секунд. */
 const DAY = 340;
@@ -22,7 +23,7 @@ export class Weather {
   see = 0;
   flash = 0;
   tod = 0.3;
-  onChange: (label: string) => void = () => {};
+  onChange: (k: Sky) => void = () => {};
   /** Гром: задержка в секундах после вспышки. */
   onBolt: (delay: number) => void = () => {};
   private cloud = 1;
@@ -42,7 +43,7 @@ export class Weather {
   }
   /** С какой погоды начнётся смена номер n. */
   static preview(n: number) {
-    return `${['Night', 'Dusk', 'Before dawn'][n % 3]}, ${{ wet: 'wet roads', storm: 'thunder', clear: 'clear sky', fog: 'fog' }[Weather.first(n).sky]}`;
+    return T.daily.sky(T.hours[n % 3], T.weather[Weather.first(n).sky].short);
   }
   /** Начало смены: время суток и погода зависят от её номера, а с зерном повторяются и все перемены. */
   begin(n: number, seed = 0) {
@@ -64,7 +65,7 @@ export class Weather {
       this.left -= dt;
       if (this.left < 0) {
         this.set(k.next[Math.floor(this.r() * k.next.length)]);
-        this.onChange(KINDS[this.kind].label);
+        this.onChange(this.kind);
       }
     }
     this.cloud = damp(this.cloud, k.cloud, 0.5, dt);

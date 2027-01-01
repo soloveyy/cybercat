@@ -1,11 +1,16 @@
 import { clamp } from '../core/util';
 import { ON_ROAD, type Take } from '../core/voice';
-import { type Chapter, type Effect, STORY, spoken } from './chapters';
+import { type Dict, T, coins } from '../i18n';
+import { en } from '../i18n/en';
+import { type Chapter, type Effect, type Phrase, STORY } from './chapters';
 import type { Game } from './ctx';
-import type { Offer } from './orders';
+import type { Hero, Offer } from './orders';
 import { drawPortrait } from './portraits';
 import { persist, save } from './save';
 
+/** Фраза по-английски: по ней ищется запись голоса. */
+const aloud = (who: Hero, p: Phrase) => p(en.story[who] as Dict['story'][Hero]);
+const call: Phrase = (s) => s.call, line = (i: number): Phrase => (s) => s.lines[i], reply = (i: number): Phrase => (s) => s.choices[i].reply;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** Сюжетные клиенты: заказ с золотым столбом света, разговор и выбор с последствиями. */
 export class Story {
@@ -17,11 +22,12 @@ export class Story {
   onOpen: (open: boolean) => void = () => {};
   onLevel: () => void = () => {};
   private ch: Chapter | null = null;
-  private lines: string[] = [];
+  private lines: Phrase[] = [];
   private i = 0;
   private shown = 0;
   private phase: 'lines' | 'choice' | 'reply' = 'lines';
   private fx: Effect | null = null;
+  private note = '';
   private pick = 0;
   private wait = 0;
   private blip = 0;
@@ -56,36 +62,36 @@ export class Story {
     const c = STORY[save.story.step];
     if (!c || this.off || this.g.orders.done < 1 || this.wait-- > 0) return;
     const o = list[1], roof = c.roof ? this.g.orders.roofNear(o.stop) : null;
-    Object.assign(o, { story: save.story.step, client: c.name, item: c.item, cargo: c.cargo, pay: Math.round(o.pay * 1.4), time: Math.round(o.time * 1.25 + (roof ? 16 : 0)) });
+    Object.assign(o, { story: save.story.step, client: c.who, cargo: c.cargo, pay: Math.round(o.pay * 1.4), time: Math.round(o.time * 1.25 + (roof ? 16 : 0)) });
     if (roof) o.dest = roof;
-    this.g.sound.voice.prepare(c.who, [spoken(c.call)]);
+    this.g.sound.voice.prepare(c.who, [aloud(c.who, call)]);
   }
   pickup(o: Offer) {
     if (o.story === undefined) return;
     const c = STORY[o.story], { voice } = this.g.sound;
-    this.g.hud.hint(c.call);
-    voice.say(c.who, spoken(c.call), 2, ON_ROAD);
-    voice.prepare(c.who, c.lines(this.flags));
+    this.g.hud.hint(T.quote(T.story[c.who].sign, T.story[c.who].call));
+    voice.say(c.who, aloud(c.who, call), 2, ON_ROAD);
+    voice.prepare(c.who, c.lines(this.flags).map((i) => aloud(c.who, line(i))));
   }
   deliver(o: Offer) {
     if (o.story === undefined || o.story !== save.story.step) return;
     const c = (this.ch = STORY[o.story]);
-    this.lines = c.lines(this.flags);
+    this.lines = c.lines(this.flags).map(line);
     this.i = this.shown = 0;
     this.phase = 'lines';
     this.wait = 1;
     this.open = true;
     $('talk').hidden = false;
-    $('talk-name').textContent = c.name;
+    $('talk-name').textContent = T.story[c.who].name;
     $('talk-options').replaceChildren();
     this.onOpen(true);
     this.speak();
-    this.g.sound.voice.prepare(c.who, [...this.lines, ...c.choices.map((q) => q.reply)]);
+    this.g.sound.voice.prepare(c.who, [...this.lines, reply(0), reply(1)].map((p) => aloud(c.who, p)));
   }
 
   /** Произнести текущую реплику. Прошлая при этом обрывается. */
   private speak() {
-    this.take = this.g.sound.voice.say(this.ch!.who, this.text());
+    this.take = this.g.sound.voice.say(this.ch!.who, aloud(this.ch!.who, this.phrase()));
   }
   private next() {
     if (!this.open || !this.ch) return;
@@ -102,7 +108,7 @@ export class Story {
     this.phase = 'choice';
     this.pick = 0;
     $('talk-options').replaceChildren(
-      ...this.ch!.choices.map((c, i) => {
+      ...T.story[this.ch!.who].choices.map((c, i) => {
         const b = document.createElement('button'), k = document.createElement('kbd');
         k.textContent = String(i + 1);
         b.dataset.i = String(i);
@@ -122,8 +128,9 @@ export class Story {
     save.story.step++;
     persist();
     this.fx = c.fx;
+    this.note = T.story[this.ch!.who].choices[i].note;
     this.phase = 'reply';
-    this.lines = [c.reply];
+    this.lines = [reply(i)];
     this.i = this.shown = 0;
     $('talk-options').replaceChildren();
     this.g.sound.play('ui');
@@ -139,8 +146,8 @@ export class Story {
     if (f.paint && !save.owned.includes(f.paint)) save.owned.push(f.paint);
     persist();
     this.heat = f.heat ?? 0;
-    if (f.cash) hud.pop(`+${f.cash} zł`, 'big', 'orange');
-    if (f.note) hud.pop(f.note, 'mid', 'cyan');
+    if (f.cash) hud.pop(`+${coins(f.cash)}`, 'big', 'orange');
+    if (this.note) hud.pop(this.note, 'mid', 'cyan');
     if (save.story.step >= STORY.length) this.end = this.flags.end === 'free' ? 'free' : 'corp';
   }
   /** История решена: дальше погоня с боссом или концовка. Забирает главный цикл. */
@@ -156,6 +163,9 @@ export class Story {
     this.onOpen(false);
   }
   private text() {
+    return this.phrase()(T.story[this.ch!.who]);
+  }
+  private phrase() {
     return this.phase === 'choice' ? this.lines[this.lines.length - 1] : this.lines[this.i];
   }
 
@@ -167,7 +177,7 @@ export class Story {
     else if (this.shown < text.length && take?.state !== 'wait') {
       this.shown = Math.min(text.length, this.shown + dt * 46);
       this.blip -= dt;
-      if (this.blip <= 0 && /\w/.test(text[Math.floor(this.shown) - 1] ?? '')) (this.blip = 0.062), sound.play('blip', this.ch.voice * (0.92 + Math.random() * 0.16));
+      if (this.blip <= 0 && /[\p{L}\d]/u.test(text[Math.floor(this.shown) - 1] ?? '')) (this.blip = 0.062), sound.play('blip', this.ch.voice * (0.92 + Math.random() * 0.16));
     }
     if (this.phase === 'choice') {
       if (input.hit('Digit1')) return this.choose(0);

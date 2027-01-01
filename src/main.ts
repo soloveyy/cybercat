@@ -4,17 +4,18 @@ import { HEX, PITCH, col } from './config';
 import { Sound } from './core/audio';
 import { Input } from './core/input';
 import { Touch } from './core/touch';
+import { GLYPHS, LANGS, T, diff, num, secs, speak, coins } from './i18n';
 import { clamp, cutout, damp, loadImage, noiseTexture, toAxis } from './core/util';
 import type { Game } from './game/ctx';
 import { CargoWatch } from './game/cargo';
 import { Crew } from './game/crew';
-import { Daily, ordinal } from './game/daily';
+import { Daily } from './game/daily';
 import { Doorstep } from './game/doorstep';
 import { Drones } from './game/drones';
 import { Ending } from './game/ending';
 import { Finale, TERRACE } from './game/finale';
 import { Garage } from './game/garage';
-import { MEDALS, Trials } from './game/trials';
+import { Trials } from './game/trials';
 import { nameOf } from './player/looks';
 import { Sync } from './game/sync';
 import { Jams } from './game/jams';
@@ -44,7 +45,7 @@ import { Particles, Trail } from './render/fx';
 import { shared } from './render/glsl';
 import { Pipeline } from './render/pipeline';
 import { City } from './world/city';
-import { DISTRICTS, type ZoneId, zoneOf } from './world/district';
+import { type ZoneId, zoneOf } from './world/district';
 import { Landmarks } from './world/landmarks';
 import { People } from './world/people';
 import { buildAirTraffic, buildSky } from './world/sky';
@@ -60,7 +61,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const SHIFT = 60;
 
 async function boot() {
-  await Promise.all([document.fonts.load('800 40px "Tektur Variable"', 'Aż'), document.fonts.load('700 40px "Tektur Variable"', 'Ąż')]);
+  speak(save.lang);
+  await Promise.all([800, 700, 600].map((w) => document.fonts.load(`${w} 40px "Tektur Variable"`, GLYPHS)));
   const art = async (n: string) => cutout(await loadImage(`./img/${n}.webp`));
   const [wink, ride, happy, pack] = await Promise.all(['wink', 'ride', 'happy', 'pack'].map(art));
   shared.tNoise.value = noiseTexture();
@@ -111,7 +113,7 @@ async function boot() {
     zone = z;
     if (seen.has(z)) return;
     // Стартовый район не объявляем: там и так много текста.
-    if (seen.size) hud.pop(DISTRICTS[z].name, 'mid', z === 'podgorze' ? 'cyan' : z === 'old' ? 'magenta' : 'orange'), hud.hint(DISTRICTS[z].perk);
+    if (seen.size) hud.pop(T.zones[z].name, 'mid', z === 'podgorze' ? 'cyan' : z === 'old' ? 'magenta' : 'orange'), hud.hint(T.zones[z].perk);
     seen.add(z);
   }
 
@@ -127,7 +129,7 @@ async function boot() {
       if (state === 'play' && !tumble.active && cargo.crash(p)) return;
       if (p > WIPE && state === 'play' && grace <= 0 && !tumble.active && !crew.save()) return fall(p, vx, vz);
       if (p > 9 && state === 'play') {
-        hud.pop('Ouch', 'mid', 'red');
+        hud.pop(T.ride.ouch, 'mid', 'red');
         hud.face('worried', 1.4);
         nearChain = 0;
       }
@@ -142,13 +144,14 @@ async function boot() {
       tr.pts *= perk('podgorze');
       trials.land(!tr.bad && !tumble.active);
       if (state === 'play' && tr.bad && !tumble.active && !lesson.on && !crew.has('sezam') && !crew.save()) return fall(12, car.vel.x, car.vel.z);
-      if (state === 'play' && tr.n) {
+      if (state === 'play' && tr.last) {
+        const { n, last } = tr;
         styleAdd(tr.pts);
         stat.tricks += tr.n;
-        replay.mark('trick', tr.n > 1 ? `${tr.n} tricks in one jump` : tr.name, tr.pts * 1.5);
+        replay.mark('trick', () => (n > 1 ? T.ride.inOneJump(n) : T.tricks[last]), tr.pts * 1.5);
         cash += Math.round(tr.pts * 0.25);
         car.boost = Math.min(1, car.boost + 0.22 * tr.n);
-        hud.pop(`${tr.n > 1 ? `${tr.n} tricks` : tr.name} landed +${Math.round(tr.pts * 0.25)} zł`, 'big', 'orange');
+        hud.pop(T.ride.landed(n, T.tricks[last], coins(tr.pts * 0.25)), 'big', 'orange');
         hud.face('happy', 1.8);
         sound.play('gate');
         if (tr.n > 1 || tr.pts > 90) radio.on('trick');
@@ -159,10 +162,10 @@ async function boot() {
       if (air > 0.55 && !tr.n && state === 'play') {
         const pts = Math.round(air * 60) * perk('podgorze');
         stat.air = Math.max(stat.air, air);
-        if (air > 0.9) replay.mark('air', `Air time ${air.toFixed(1)} s`, air * 45);
+        if (air > 0.9) replay.mark('air', () => T.ride.air(secs(air)), air * 45);
         styleAdd(pts);
         car.boost = Math.min(1, car.boost + air * 0.16);
-        hud.pop(`Air time ${air.toFixed(1)} s`, 'mid', 'cyan');
+        hud.pop(T.ride.air(secs(air)), 'mid', 'cyan');
         hud.face('happy', 1.6);
       }
     },
@@ -172,10 +175,10 @@ async function boot() {
       trials.drift(pts);
       stat.drift += pts;
       styleAdd(pts);
-      if (pts > 110) replay.mark('drift', `Drift +${Math.round(pts)}`, pts * 0.45);
+      if (pts > 110) replay.mark('drift', () => `${T.ride.drift} +${num(pts)}`, pts * 0.45);
       if (pts > 160) radio.on('drift');
       if (turbo) sound.play('turbo'), chase.kick(0.12);
-      hud.pop(`${pts > 160 ? 'Drift legend' : pts > 70 ? 'Clean slide' : 'Drift'} +${Math.round(pts)}`, pts > 70 ? 'mid' : 'small', 'orange');
+      hud.pop(`${pts > 160 ? T.ride.driftBest : pts > 70 ? T.ride.driftGood : T.ride.drift} +${num(pts)}`, pts > 70 ? 'mid' : 'small', 'orange');
     },
   });
   const eyeAt = new THREE.Vector3(-0.163, 0.002, 0.26);
@@ -215,18 +218,18 @@ async function boot() {
   trials.onEnd = (t, medal, value, better, prizes) => {
     const pay = [0, 60, 150, 300][medal], sec = [0, 8, 12, 18][medal];
     hud.clear();
-    if (!medal) hud.pop(t.id === 'huta' && value >= t.time - 0.1 ? 'Out of time' : 'No medal this time', 'big', 'red');
+    if (!medal) hud.pop(t.id === 'huta' && value >= t.time - 0.1 ? T.trial.time : T.trial.noMedal, 'big', 'red');
     else {
       cash += pay;
       G.addTime(sec);
-      hud.pop(MEDALS[medal], 'big', 'orange');
-      hud.pop(`${t.unit(value)}${better ? ', new best' : ''} · +${pay} zł`, 'mid', 'cyan');
+      hud.pop(T.medals[medal], 'big', 'orange');
+      hud.pop(`${t.unit(value)}${better ? `, ${T.newBest}` : ''} · +${coins(pay)}`, 'mid', 'cyan');
       happyT = 2.4;
-      replay.mark('trial', `${t.name}: ${MEDALS[medal].toLowerCase()}`, 60 + medal * 40);
+      replay.mark('trial', () => T.trial.clip(T.trials[t.id].name, medal), 60 + medal * 40);
       radio.on('trial');
     }
-    for (const id of prizes) hud.pop(`Prize: ${nameOf(id)}`, 'mid', 'magenta');
-    if (prizes.length) hud.hint('Your prizes are in the garage, under Looks');
+    for (const id of prizes) hud.pop(T.trial.prize(nameOf(id)), 'mid', 'magenta');
+    if (prizes.length) hud.hint(T.trial.where);
     sound.play(medal ? 'deliver' : 'fail');
     hud.face(medal ? 'happy' : 'worried', 2.5);
   };
@@ -245,11 +248,11 @@ async function boot() {
   };
   trams.onAngry = (x, z) => void (state === 'play' && talk.say('tram', x, 3.8, z));
   barges.onHorn = () => void (state === 'play' && sound.play('horn', 0.8));
-  jams.onStart = () => (radio.on('jam'), hud.pop('Crash nearby, street closed', 'small', 'orange'));
+  jams.onStart = () => (radio.on('jam'), hud.pop(T.ride.jam, 'small', 'orange'));
   jams.onThrough = () => {
     styleAdd(50);
     car.boost = Math.min(1, car.boost + 0.3);
-    hud.pop('Closed for cars, not for cats', 'mid', 'cyan');
+    hud.pop(T.ride.jamCat, 'mid', 'cyan');
     sound.play('gate');
   };
   scene.add(jams.group, trials.group, drones.group, rivals.group, guards.group, strays.group, ghost.group, vision.ring, doorstep.group, finale.group);
@@ -265,30 +268,30 @@ async function boot() {
     cash += prize;
     if (bonus) G.addTime(bonus);
     sound.play(place === 1 ? 'deliver' : place < 4 ? 'pickup' : 'fail');
-    hud.pop(['First place', 'Second place', 'Third place', 'Last place'][place - 1], 'big', place === 1 ? 'orange' : place < 4 ? 'cyan' : 'red');
-    hud.pop(`${t.toFixed(1)} s${rec ? ', new best' : ''}${prize ? ` · +${prize} zł` : ''}`, 'mid', 'cyan');
+    hud.pop(T.race.places[place - 1], 'big', place === 1 ? 'orange' : place < 4 ? 'cyan' : 'red');
+    hud.pop(`${secs(t)}${rec ? `, ${T.newBest}` : ''}${prize ? ` · +${coins(prize)}` : ''}`, 'mid', 'cyan');
     hud.face(place < 3 ? 'happy' : 'worried', 2.5);
     if (place === 1) happyT = 2.4;
     if (place === 1 || place > 3) radio.on(place === 1 ? 'race' : 'last');
-    if (place < 3) replay.mark('race', place === 1 ? `Beat ${gang.name}` : 'Race finish', place === 1 ? 150 : 60);
+    if (place < 3) replay.mark('race', () => (place === 1 ? T.race.beat(gang.name) : T.race.finish), place === 1 ? 150 : 60);
   };
 
   guards.onStart = () => radio.on('bikes');
   guards.onEnd = (how, fine) => {
     if (how === 'busted') {
-      hud.pop('Busted', 'big', 'red');
-      hud.pop(`Fine −${fine} zł, −4 s`, 'mid', 'orange');
-      replay.mark('busted', 'Busted', 60);
+      hud.pop(T.guards.busted, 'big', 'red');
+      hud.pop(T.guards.fine(coins(fine)), 'mid', 'orange');
+      replay.mark('busted', () => T.guards.busted, 60);
       return radio.on('busted');
     }
     const pay = how === 'down' ? 120 : 60;
     cash += pay;
     car.boost = Math.min(1, car.boost + 0.35);
-    hud.pop(how === 'down' ? 'Security wiped out' : 'You lost security', 'big', 'cyan');
-    hud.pop(`+${pay} zł`, 'mid', 'orange');
+    hud.pop(how === 'down' ? T.guards.wiped : T.guards.lost, 'big', 'cyan');
+    hud.pop(`+${coins(pay)}`, 'mid', 'orange');
     hud.face('wink', 2);
     sound.play('gate');
-    replay.mark('escape', how === 'down' ? 'Security wiped out' : 'Gone in the alleys', 110);
+    replay.mark('escape', () => (how === 'down' ? T.guards.wiped : T.guards.alleys), 110);
     radio.on('clear');
   };
 
@@ -308,7 +311,7 @@ async function boot() {
     persist();
     sound.play('deliver');
     radio.on('win');
-    replay.mark('boss', 'OVERSEER down', 400);
+    replay.mark('boss', () => T.finale.down, 400);
     replay.drop();
     finale.phase = 'won';
     // Кот приземлился на террасе замка: дальше фильм.
@@ -317,8 +320,8 @@ async function boot() {
     car.pos.y = TERRACE.y;
     if (first) return ending.start('free', story.flags), show('ending');
     backToStreet();
-    hud.pop('OVERSEER down again', 'big', 'orange');
-    hud.pop(`${t.toFixed(1)} s · +${prize} zł`, 'mid', 'cyan');
+    hud.pop(T.finale.downAgain, 'big', 'orange');
+    hud.pop(`${secs(t)} · +${coins(prize)}`, 'mid', 'cyan');
   };
   /** Возвращаем кота на улицу после концовки. */
   function backToStreet() {
@@ -338,7 +341,7 @@ async function boot() {
   }
   ending.onDone = () => {
     backToStreet();
-    if (ending.kind === 'free') hud.pop('+1,500 zł', 'big', 'orange'), hud.pop('Dawn paint unlocked', 'mid', 'cyan');
+    if (ending.kind === 'free') hud.pop(`+${coins(1500)}`, 'big', 'orange'), hud.pop(T.finale.dawn, 'mid', 'cyan');
   };
 
   /** Сильный удар: кот вылетает из седла, время на миг замедляется. */
@@ -348,7 +351,7 @@ async function boot() {
     chase.aim(v.copy(car.pos).setY(car.pos.y + 1));
     chase.kick(0.9);
     tumble.start(v.set(vx, up, vz), p);
-    replay.mark('fall', up ? 'Special delivery' : p > 24 ? 'Meet the wall' : 'Nine lives', p * 5 + up * 16);
+    replay.mark('fall', () => (up ? T.ride.special : p > 24 ? T.ride.wall : T.ride.lives), p * 5 + up * 16);
     phys.movePlayer(car.pos, car.heading, false);
     hit = 1;
     nearChain = 0;
@@ -360,8 +363,8 @@ async function boot() {
     radio.on('fall');
     const seer = people.closest(car.pos, 16);
     if (seer) setTimeout(() => state === 'play' && talk.say('fall', seer.x, seer.y, seer.z), 900);
-    hud.pop('Thrown off', 'big', 'red');
-    if (orders.current) hud.pop(`Package ${Math.round(orders.intact * 100)}% intact`, 'mid', 'orange');
+    hud.pop(T.ride.thrown, 'big', 'red');
+    if (orders.current) hud.pop(T.ride.parcel(Math.round(orders.intact * 100)), 'mid', 'orange');
   }
   /** Возвращаем кота на ближайшую полосу лицом к маршруту. */
   function getUp() {
@@ -391,10 +394,10 @@ async function boot() {
     fx.burst(50, x, 1, z, 5, [0.4, 4, 5], 0.05);
     sound.play('turbo');
   }
-  weather.onChange = (t) => {
+  weather.onChange = (k) => {
     if (state !== 'play') return;
-    hud.pop(t, 'small', 'cyan');
-    if (weather.kind === 'storm' || weather.kind === 'fog') radio.on(weather.kind);
+    hud.pop(T.weather[k].news, 'small', 'cyan');
+    if (k === 'storm' || k === 'fog') radio.on(k);
   };
   weather.onBolt = (delay) => {
     sound.play('thunder', delay);
@@ -459,7 +462,7 @@ async function boot() {
     $('film').hidden = s !== 'replay';
     $('ending').hidden = s !== 'ending';
     $('touch').hidden = s !== 'play';
-    $('quit').textContent = lesson.on ? 'Skip lesson' : 'End shift';
+    $('quit').textContent = lesson.on ? T.start.skip : T.start.quit;
     // На паузе голос замирает на полуслове, после смены замолкает.
     if (s === 'play' || s === 'talk' || s === 'photo' || halted()) sound.voice.hold(s === 'photo' || halted());
     else sound.voice.stop();
@@ -473,7 +476,7 @@ async function boot() {
   const bestText = () => {
     const b = save.best;
     $('race-ghost').hidden = !ghost.best;
-    $('best').textContent = [b ? `Best shift: ${b.toLocaleString('en-US')} zł` : '', save.bank ? `Bank: ${Math.round(save.bank).toLocaleString('en-US')} zł` : ''].filter(Boolean).join(' · ');
+    $('best').textContent = [b ? T.over.best(coins(b)) : '', save.bank ? T.over.bank(coins(save.bank)) : ''].filter(Boolean).join(' · ');
   };
   function startShift(m: Mode = 'free', teach = m === 'free' && !save.taught && !save.best) {
     mode = m;
@@ -509,8 +512,8 @@ async function boot() {
     hud.face('wink', 2.5);
     if (teach) return hud.hint('');
     radio.on('start');
-    hud.pop(day ? 'Daily run' : foe ? 'Beat your ghost' : 'Let’s roll', 'big', foe ? 'cyan' : 'orange');
-    hud.hint(day ? (daily.foe ? `Chase the ghost of ${daily.foe.name}: ${daily.foe.run.sum.toLocaleString('en-US')} zł` : 'Same city, weather and orders for everyone today') : foe ? `Same orders, same weather. Your record is ${foe.sum.toLocaleString('en-US')} zł` : save.taught || save.shifts > 2 ? '' : touch.on ? 'Left thumb steers and rides, pull it down to brake' : 'Follow the cyan arrows to the beam of light');
+    hud.pop(day ? T.start.daily : foe ? T.start.ghost : T.start.free, 'big', foe ? 'cyan' : 'orange');
+    hud.hint(day ? (daily.foe ? T.start.chase(daily.rival, coins(daily.foe.run.sum)) : T.start.same) : foe ? T.start.record(coins(foe.sum)) : save.taught || save.shifts > 2 ? '' : touch.on ? T.tips.thumb : T.start.follow);
   }
   /** Урок окончен: часы пошли, вокруг обычные заказы. */
   lesson.onDone = () => {
@@ -519,8 +522,8 @@ async function boot() {
     hud.quiet = radio.quiet = false;
     clock = SHIFT;
     orders.fresh(car.pos);
-    hud.pop('You’re hired', 'big', 'orange');
-    hud.hint('The clock is running now. Every delivery adds seconds');
+    hud.pop(T.start.hired, 'big', 'orange');
+    hud.hint(T.start.clock);
   };
   /** Пауза во время урока предлагает пропустить его, а не закончить смену. */
   const quit = () => {
@@ -543,12 +546,12 @@ async function boot() {
     ghost.finish(sum);
     persist();
     const top = mode === 'daily' && daily.finish(ghost.record(sum));
-    $('rank-cap').textContent = mode === 'daily' ? (top ? `Your best today · ${ordinal(daily.place)} of ${daily.table.length}` : `Daily run · your best is ${daily.best.toLocaleString('en-US')} zł`) : rec && sum ? 'New record' : 'Shift over';
-    $('again').textContent = mode === 'daily' ? 'Try again' : 'Another shift';
-    $('over-daily').textContent = mode === 'daily' ? 'Leaderboard' : 'Daily run';
-    $('rank').textContent = sum >= 1800 ? 'Legend of Neo-Kraków' : sum >= 900 ? 'No-Middleman Runner' : sum >= 350 ? 'Street Courier' : 'Trainee';
-    const rows: [string, string, string?][] = [['Earned', `${sum.toLocaleString('en-US')} zł`, 'sum'], ['Delivered', String(orders.done)], ['Drift points', Math.round(stat.drift).toLocaleString('en-US')], ['Near misses', String(stat.near)], ['Tricks', String(stat.tricks)], ['Top speed', `${Math.round(stat.top * 3.6)} km/h`], ['Strays', `${strays.count} of ${STRAYS}`]];
-    if (ghost.racing) rows.splice(1, 0, ['Against the ghost', `${lead < 0 ? '−' : '+'}${Math.abs(lead).toLocaleString('en-US')} zł`]);
+    $('rank-cap').textContent = mode === 'daily' ? (top ? T.over.place(daily.place, daily.table.length) : T.over.daily(coins(daily.best))) : rec && sum ? T.over.record : T.over.done;
+    $('again').textContent = mode === 'daily' ? T.over.again : T.over.another;
+    $('over-daily').textContent = mode === 'daily' ? T.over.board : T.over.dailyRun;
+    $('rank').textContent = T.over.ranks[sum >= 1800 ? 3 : sum >= 900 ? 2 : sum >= 350 ? 1 : 0];
+    const rows: [string, string, string?][] = [[T.over.earned, coins(sum), 'sum'], [T.over.delivered, num(orders.done)], [T.over.drift, num(stat.drift)], [T.over.near, num(stat.near)], [T.over.tricks, num(stat.tricks)], [T.over.top, T.unit.kmh(num(stat.top * 3.6))], [T.over.strays, T.of(strays.count, STRAYS)]];
+    if (ghost.racing) rows.splice(1, 0, [T.over.ghost, diff(lead)]);
     $('stats').replaceChildren(...rows.map(([a, b, k]) => {
       const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
       if (k) d.className = k;
@@ -603,7 +606,7 @@ async function boot() {
   };
   replay.onTitle = (t, i, n) => {
     $('film-title').textContent = t;
-    $('film-n').textContent = n > 1 ? `Highlight ${i} of ${n}` : 'Highlight';
+    $('film-n').textContent = n > 1 ? T.over.clipOf(i, n) : T.over.clip;
     trail.reset(car.pos);
   };
   const endReplay = () => {
@@ -651,18 +654,30 @@ async function boot() {
   const choice = <K extends keyof typeof SETTINGS>(k: K, name: (v: (typeof save)[K]) => string, pick: (v: (typeof save)[K]) => void) => {
     const all = SETTINGS[k].map((v: (typeof save)[K]) => {
       const b = document.createElement('button');
-      b.textContent = name(v);
+      if (k === 'lang') b.lang = v;
       b.onclick = () => (sound.play('ui'), pick(v));
       return [v, b] as const;
     });
     $(`set-${k}`).replaceChildren(...all.map(([, b]) => b));
-    return () => all.forEach(([v, b]) => b.setAttribute('aria-pressed', String(save[k] === v)));
+    return () => all.forEach(([v, b]) => ((b.textContent = name(v)), b.setAttribute('aria-pressed', String(save[k] === v))));
+  };
+  /** Новый язык сразу во всей игре. Смена на паузе и прогресс остаются как были. */
+  const setLang = (l: typeof save.lang) => {
+    save.lang = l;
+    persist();
+    speak(l);
+    for (const m of [hud, lesson, radio, photo]) m.relabel();
+    talk.hush();
+    sync.draw();
+    bestText();
+    applyGfx();
   };
   const rows = [
-    choice('gfx', (v) => ({ auto: 'Auto', high: 'High', light: 'Light' })[v], (v) => ((save.gfx = v), persist(), applyGfx())),
-    choice('sound', (v) => ({ on: 'On', off: 'Off' })[v], (v) => ((save.sound = v), persist(), applySound())),
+    choice('lang', (v) => LANGS[v], setLang),
+    choice('gfx', (v) => T.set.gfx[v], (v) => ((save.gfx = v), persist(), applyGfx())),
+    choice('sound', (v) => T.set.sound[v], (v) => ((save.sound = v), persist(), applySound())),
     choice('radio', radioName, (v) => ((save.radio = v), persist(), applySettings())),
-    choice('talk', (v) => ({ mild: 'Mild', raw: 'Uncensored 18+' })[v], (v) => (v === 'raw' && save.talk !== 'raw' ? adult(true) : setTalk(v))),
+    choice('talk', (v) => T.set.talk[v], (v) => (v === 'raw' && save.talk !== 'raw' ? adult(true) : setTalk(v))),
   ];
   const applySettings = () => rows.forEach((f) => f());
   const applySound = () => ((sound.muted = save.sound === 'off'), applySettings());
@@ -676,7 +691,7 @@ async function boot() {
     const light = save.gfx === 'light' || (save.gfx === 'auto' && (touch.on || slow));
     if (pipe.quality !== (light ? 'light' : 'high')) pipe.quality = light ? 'light' : 'high';
     people.crowd(light ? 0.5 : 1);
-    $('set-gfx-now').textContent = save.gfx === 'auto' ? `now ${pipe.quality}` : '';
+    $('set-gfx-now').textContent = save.gfx === 'auto' ? T.set.now[pipe.quality] : '';
     applySettings();
   };
   pipe.onSlow = () => save.gfx === 'auto' && pipe.quality === 'high' && applyGfx(true);
@@ -698,10 +713,13 @@ async function boot() {
         trials.miss();
         styleAdd(18 * nearChain * perk('old'));
         if (nearChain === 4) radio.on('near');
-        if (nearChain > 2) replay.mark('near', `${nearChain} near misses in a row`, nearChain * 24);
+        if (nearChain > 2) {
+          const n = nearChain;
+          replay.mark('near', () => T.ride.nearRow(n), n * 24);
+        }
         car.boost = Math.min(1, car.boost + 0.07);
         sound.play('near');
-        hud.pop(nearChain > 1 ? `Near miss ×${nearChain}` : 'Near miss', nearChain > 2 ? 'mid' : 'small', 'cyan');
+        hud.pop(nearChain > 1 ? `${T.ride.near} ×${nearChain}` : T.ride.near, nearChain > 2 ? 'mid' : 'small', 'cyan');
       }
     }
   }
@@ -710,8 +728,8 @@ async function boot() {
   const orderEvents = {
     pickup(o: Offer) {
       sound.play('pickup');
-      hud.pop('Package on board', 'big', 'magenta');
-      hud.hint('Now follow the pink arrows to your client');
+      hud.pop(T.order.board, 'big', 'magenta');
+      hud.hint(T.order.follow);
       hud.face('angry', 1.5);
       if (!lesson.on) G.addTime(5);
       // Со второго заказа корпорация замечает курьера.
@@ -724,37 +742,37 @@ async function boot() {
       cash += Math.round(r.total * story.share * strays.bonus);
       if (lesson.on) taught = true;
       if (!taught) G.addTime(r.bonus);
-      const sum = `+${Math.round(r.total * story.share * strays.bonus)} zł`;
+      const sum = `+${coins(r.total * story.share * strays.bonus)}`;
       if (r.mood === 'angry') {
-        hud.pop('Half pay, no thanks', 'big', 'red');
+        hud.pop(T.order.half, 'big', 'red');
         hud.pop(sum, 'mid', 'orange');
         hud.face('worried', 2);
         return;
       }
-      hud.pop(r.mood === 'calm' ? 'Purr accepted' : r.ratio > 0.5 ? 'Lightning fast' : r.ratio > 0.22 ? 'Delivered' : r.ratio > 0 ? 'Just in time' : 'Late, but delivered', 'big', r.mood === 'calm' ? 'magenta' : 'orange');
-      hud.pop(r.mood === 'calm' ? `${sum}, streak saved` : `${sum}, ${r.tip} in tips`, 'mid', 'cyan');
-      if (r.mood === 'calm') replay.mark('purr', 'Purr diplomacy', 85);
+      hud.pop(r.mood === 'calm' ? T.order.purred : r.ratio > 0.5 ? T.order.fast : r.ratio > 0.22 ? T.order.done : r.ratio > 0 ? T.order.justInTime : T.order.lateDone, 'big', r.mood === 'calm' ? 'magenta' : 'orange');
+      hud.pop(r.mood === 'calm' ? T.order.saved(sum) : T.order.tip(sum, coins(r.tip)), 'mid', 'cyan');
+      if (r.mood === 'calm') replay.mark('purr', () => T.order.clipPurr, 85);
       // После сюжетного заказа сразу начнётся разговор, ведущий уступает.
       if (r.offer.story === undefined) r.mood === 'calm' ? radio.on('purr') : r.ratio > 0.5 && radio.on('fast');
-      hud.hint(orders.done === 1 ? 'Hold Space in a turn to drift. Drifting charges your Shift boost' : '');
+      hud.hint(orders.done === 1 ? T.tips.drift : '');
       hud.face('happy', 2.6);
       happyT = 2.4;
       fx.burst(50, car.pos.x, car.pos.y + 1.2, car.pos.z, 6, [0.4, 4, 5], 0.06);
       fx.burst(40, car.pos.x, car.pos.y + 1.2, car.pos.z, 6, [5, 1.6, 0.3], 0.06);
-      if (r.ratio > 0.3) replay.mark('deliver', r.offer.dest.y ? 'Rooftop delivery' : 'Lightning delivery', 30 + r.total * 0.08);
+      if (r.ratio > 0.3) replay.mark('deliver', () => (r.offer.dest.y ? T.order.clipRoof : T.order.clipFast), 30 + r.total * 0.08);
       story.deliver(r.offer);
       if (taught) (taught = false), lesson.delivered();
     },
     late(o: Offer) {
       sound.play('grump');
-      hud.pop('Late! The client is furious', 'mid', 'red');
+      hud.pop(T.hud.late, 'mid', 'red');
       radio.on('late');
-      hud.hint(o.story === undefined ? 'You can still save it: get there and purr to the client' : 'Still worth it, just hurry');
+      hud.hint(o.story === undefined ? T.order.canSave : T.order.hurry);
       hud.face('worried', 1.6);
     },
     fail() {
       sound.play('fail');
-      hud.pop('Order went cold', 'big', 'red');
+      hud.pop(T.order.cold, 'big', 'red');
       radio.on('cold');
       hud.face('worried', 2);
     },
@@ -896,7 +914,7 @@ async function boot() {
       rig.rotation.set(0, car.heading, 0);
       tilt.rotation.set(car.pitch, 0, car.lean + Math.sin(time * 24) * car.wobble * 0.22);
       const tk = play && !tumble.active ? tricks.update(dt, input, !car.grounded && car.air > 0.1) : null;
-      if (tk) sound.play('near'), hud.pop(tk, 'small', 'cyan');
+      if (tk) sound.play('near'), hud.pop(T.tricks[tk], 'small', 'cyan');
       // Сальто вокруг центра масс, а не вокруг колёс.
       if (!tumble.active) {
         tilt.rotation.x += tricks.pitch;
@@ -1023,5 +1041,6 @@ boot().catch((e) => {
   console.error(e);
   const l = $('load');
   l.classList.add('err');
-  l.querySelector('span')!.textContent = `The game could not start: ${e instanceof Error ? e.message : e}. It needs a browser with WebGL 2.`;
+  l.querySelectorAll('span').forEach((s) => s.remove());
+  l.append(Object.assign(document.createElement('span'), { textContent: T.failed(e instanceof Error ? e.message : String(e)) }));
 });

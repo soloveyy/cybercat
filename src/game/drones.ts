@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NO_REFLECT } from '../config';
+import { T, coins } from '../i18n';
 import { clamp, damp } from '../core/util';
 import { bake, loft } from '../core/geo';
 import { glowMaterial } from '../render/glsl';
@@ -113,10 +114,10 @@ export class Drones {
     if (this.heat > before) {
       this.wave = 0.4;
       this.g.sound.play('siren');
-      this.g.hud.pop(before ? 'More interceptors' : 'KRAKORP drones on your tail', 'mid', 'red');
+      this.g.hud.pop(before ? T.drones.more : T.drones.start, 'mid', 'red');
       if (!this.tip) {
         this.tip = true;
-        this.g.hud.hint('Hold E to hack a drone with the cyber eye, or lose them in the alleys');
+        this.g.hud.hint(T.tips.hack);
       }
     }
   }
@@ -174,7 +175,7 @@ export class Drones {
         this.remove(d);
         this.heat = Math.max(0, this.heat - 1);
         car.boost = Math.min(1, car.boost + 0.15);
-        hud.pop('Lost them', 'small', 'cyan');
+        hud.pop(T.drones.lost, 'small', 'cyan');
       }
     }
     // Взлом держит выбранную цель, пока она видна.
@@ -223,7 +224,7 @@ export class Drones {
     const d = this.list.find((q) => q.on && !q.dead);
     if (!d || Math.random() < 0.45) return;
     this.g.fx.burst(60, d.p.x, d.p.y, d.p.z, 9, [3, 4, 8], 0.07);
-    this.kill(d, 'Lightning got a drone +25 zł');
+    this.kill(d, T.drones.bolt(coins(25)));
   }
 
   private clear(a: THREE.Vector3, b: THREE.Vector3) {
@@ -278,7 +279,7 @@ export class Drones {
       this.slow = 1.7;
       car.boost = Math.max(0, car.boost - 0.25);
       this.g.clock -= 3;
-      hud.pop('EMP hit: −3 s, boost drained', 'mid', 'red');
+      hud.pop(T.drones.emp, 'mid', 'red');
       hud.face('worried', 1.6);
       sound.play('emp');
       chase.kick(0.5);
@@ -304,7 +305,7 @@ export class Drones {
   }
 
   /** Взломан: теряет тягу, падает твёрдым телом и взрывается. */
-  private kill(d: Drone, text = 'Drone hacked +25 zł') {
+  private kill(d: Drone, text = T.drones.hacked(coins(25))) {
     const { sound, hud, car, chase, phys } = this.g;
     d.dead = 0.001;
     d.hack = 1;

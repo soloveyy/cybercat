@@ -1,30 +1,32 @@
 import * as THREE from 'three';
 import { HEX, NO_REFLECT, neonMat } from '../config';
 import { merge, tint } from '../core/geo';
+import { T } from '../i18n';
+import { en } from '../i18n/en';
 import { canvas, clamp, damp, wrapAngle } from '../core/util';
 import type { Game } from './ctx';
 import type { Mood, Offer } from './orders';
 
 type Kind = 'human' | 'robot' | 'cat';
 interface Look { kind: Kind; coat: string; hair: string; trim: string; skin: string; size?: number; bun?: boolean }
-const LOOKS: Record<string, Partial<Look>> = {
-  'Pani Halina': { coat: '#6d2b52', hair: '#cfc6d6', trim: HEX.magenta, bun: true, size: 0.92 },
-  'Grandma in an exosuit': { coat: '#4a5160', hair: '#e2dde8', trim: HEX.ember, bun: true, size: 1.24 },
-  'Barista bot K-12': { kind: 'robot', coat: '#7c5a3a', trim: HEX.cyan },
-  'Boris, a rival cat': { kind: 'cat', coat: '#1d2432', hair: '#8c95a6', trim: '#ff2d55', skin: '#8c95a6', size: 0.86 },
-  'Professor Smok': { coat: '#23402f', hair: '#8a5a2c', trim: '#19ffb2' },
-  'Hacker bez_imienia': { coat: '#15171f', hair: '#1a1d29', trim: '#19ffb2' },
-  'DJ Midnight': { coat: '#2b1650', hair: '#00a5c9', trim: HEX.cyan },
-  'Inspector Nowak': { coat: '#39404f', hair: '#2a211d', trim: HEX.amber },
-  'The river tram captain': { coat: '#1c3658', hair: '#d8d2c8', trim: HEX.amber, size: 1.05 },
+const LOOKS: { [K in Offer['client']]?: Partial<Look> } = {
+  halina: { coat: '#6d2b52', hair: '#cfc6d6', trim: HEX.magenta, bun: true, size: 0.92 },
+  grandma: { coat: '#4a5160', hair: '#e2dde8', trim: HEX.ember, bun: true, size: 1.24 },
+  barista: { kind: 'robot', coat: '#7c5a3a', trim: HEX.cyan },
+  boris: { kind: 'cat', coat: '#1d2432', hair: '#8c95a6', trim: '#ff2d55', skin: '#8c95a6', size: 0.86 },
+  smok: { coat: '#23402f', hair: '#8a5a2c', trim: '#19ffb2' },
+  hacker: { coat: '#15171f', hair: '#1a1d29', trim: '#19ffb2' },
+  dj: { coat: '#2b1650', hair: '#00a5c9', trim: HEX.cyan },
+  nowak: { coat: '#39404f', hair: '#2a211d', trim: HEX.amber },
+  captain: { coat: '#1c3658', hair: '#d8d2c8', trim: HEX.amber, size: 1.05 },
 };
 const COATS = ['#5a2433', '#1f4a52', '#54431d', '#3a2b5e', '#2c4a2e'], HAIRS = ['#2b1a12', '#8f2f18', '#15151c', '#7a35e0'], SKINS = ['#c98f6d', '#e0b08e', '#8a5a3e', '#b87a58'], TRIMS = [HEX.magenta, HEX.cyan, HEX.ember, HEX.amber];
 
-function look(name: string): Look {
+/** Кто не описан в LOOKS, того одеваем по имени. Имя всегда английское, чтобы клиент выглядел одинаково на всех языках. */
+function look(who: Offer['client']): Look {
   let h = 7;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const own = Object.entries(LOOKS).find(([k]) => name.startsWith(k))?.[1];
-  return { kind: 'human', coat: COATS[h % 5], hair: HAIRS[(h >> 3) % 4], trim: TRIMS[(h >> 5) % 4], skin: SKINS[(h >> 7) % 4], ...own };
+  for (const c of who === 'zofia' ? en.story.zofia.name : en.clients[who]) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return { kind: 'human', coat: COATS[h % 5], hair: HAIRS[(h >> 3) % 4], trim: TRIMS[(h >> 5) % 4], skin: SKINS[(h >> 7) % 4], ...LOOKS[who] };
 }
 
 /** Материалы бровей по цвету волос: клиенты меняются часто, а цветов мало. */
@@ -214,12 +216,12 @@ export class Doorstep {
       this.phase = 'mad';
       this.t = this.k = 0;
       sound.play('grump');
-      hud.pop(orders.late || this.lesson ? 'The client is furious' : 'The package is a mess', 'mid', 'red');
+      hud.pop(orders.late || this.lesson ? T.door.angry : T.door.mess, 'mid', 'red');
       hud.face('worried', 2);
-      if (!this.told && !this.lesson) hud.hint('Stop and hold Q: a good purr calms anyone. Leave and you get half pay'), (this.told = true);
+      if (!this.told && !this.lesson) hud.hint(T.tips.calm), (this.told = true);
     }
     const slow = car.speed < 4, purr = here && slow && input.purr && !fallen;
-    hud.prompt('calm', here ? (slow ? 'Hold to purr to the client' : 'Stop to calm the client') : '', slow ? 'Q' : '');
+    hud.prompt('calm', here ? (slow ? T.door.purr : T.door.stop) : '', slow ? 'Q' : '');
     if (purr) {
       this.k += (dt / 1.5) * this.soft;
       this.purrT -= dt;

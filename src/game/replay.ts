@@ -7,8 +7,10 @@ import type { Game } from './ctx';
 const RATE = 1 / 30, KEEP = 225, BASE = 17, PRE = 4.4, POST = 1.9;
 const MOODS: Mood[] = ['smirk', 'angry', 'happy', 'shock'];
 type Log = { t: number; run: () => void };
-interface Clip { kind: string; title: string; score: number; mark: number; dur: number; n: number; data: Float32Array; logs: Log[]; side: number }
-interface Pending { kind: string; title: string; score: number; at: number; end: number }
+/** Название момента, как его прочтёт игрок: язык за это время мог поменяться. */
+type Title = () => string;
+interface Clip { kind: string; title: Title; score: number; mark: number; dur: number; n: number; data: Float32Array; logs: Log[]; side: number }
+interface Pending { kind: string; title: Title; score: number; at: number; end: number }
 
 /** Состояние кота в кадре повтора. */
 export interface Shot { speed: number; steer: number; boost: number; grounded: boolean; drifting: boolean; braking: boolean; fallen: boolean; boosting: boolean; mood: Mood }
@@ -64,7 +66,7 @@ export class Replay {
     this.on = false;
   }
   /** Случилось что-то яркое. */
-  mark(kind: string, title: string, score: number) {
+  mark(kind: string, title: Title, score: number) {
     if (this.want && this.want.score >= score) return;
     this.want = { kind, title, score, at: this.t, end: this.t + POST };
   }
@@ -131,7 +133,7 @@ export class Replay {
     this.cut = -1;
     this.pose(c, 0);
     this.yaw = this.g.car.heading;
-    this.onTitle(c.title, this.i + 1, this.order.length);
+    this.onTitle(c.title(), this.i + 1, this.order.length);
   }
   /** Следующий момент; false — всё показано. */
   next() {

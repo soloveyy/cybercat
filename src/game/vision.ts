@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NO_REFLECT, col } from '../config';
+import { T, num } from '../i18n';
 import { damp } from '../core/util';
 import { glowMaterial } from '../render/glsl';
 import { Paths, pathLength } from '../world/paths';
@@ -70,7 +71,7 @@ export class Vision {
       this.on = false;
       sound.play('unscan');
     } else if (this.charge < 0.2) {
-      hud.pop('Cyber eye is charging', 'small', 'red');
+      hud.pop(T.eye.empty, 'small', 'red');
       return;
     } else {
       this.on = this.report = true;
@@ -88,8 +89,8 @@ export class Vision {
       this.charge = Math.max(0, this.charge - dt / (this.keen ? LAST * 1.6 : LAST));
       if (this.report && this.asked) {
         this.report = false;
-        hud.pop(this.saved ? `Shortcut found: −${Math.round(this.saved)} m` : 'Already on the shortest route', 'mid', 'cyan');
-        if (this.saved && !this.told) hud.hint('Orange arrows cut through alleys and squares'), (this.told = true);
+        hud.pop(this.saved ? T.eye.found(T.unit.m(num(this.saved))) : T.eye.already, 'mid', 'cyan');
+        if (this.saved && !this.told) hud.hint(T.eye.arrows), (this.told = true);
       }
       if (!this.charge) this.toggle();
     } else this.charge = Math.min(1, this.charge + (dt / REFILL) * (this.keen ? 2 : 1));

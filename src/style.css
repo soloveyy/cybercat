@@ -1,4 +1,6 @@
 @import '@fontsource-variable/tektur/wght.css';
+/* Одна буква поверх Tektur: знак котокоина. Толщина описана точно как у Tektur, иначе браузер примет это за другой шрифт и бросит Tektur. */
+@font-face { font-family: 'Tektur Variable'; src: url('./fonts/coin.ttf') format('truetype'); font-style: normal; font-weight: 400 900; unicode-range: U+E000; }
 
 :root {
   --ink: #0b0e13; --ember: #ff6b1a; --orange: #ff9347; --cyan: #00e5ff; --magenta: #ff3fe9; --paper: #ffe9d6; --dim: #a99b90;
@@ -90,9 +92,9 @@ kbd { font: 600 13px 'Tektur Variable', sans-serif; padding: 3px 8px; border: 1p
 
 /* Повтор и фоторежим */
 #film { position: fixed; inset: 0; pointer-events: none; border: solid #000; border-width: 9vh 0; }
-#film span, #film strong { position: absolute; left: 5vw; text-shadow: 0 2px 14px #000; }
-#film span { bottom: calc(3vh + 52px); color: var(--cyan); font-weight: 600; font-size: 17px; }
-#film strong { bottom: 3vh; font-size: 44px; line-height: 1; color: var(--orange); }
+#film > span, #film > strong { position: absolute; left: 5vw; text-shadow: 0 2px 14px #000; }
+#film > span { bottom: calc(3vh + 52px); color: var(--cyan); font-weight: 600; font-size: 17px; }
+#film > strong { bottom: 3vh; font-size: 44px; line-height: 1; color: var(--orange); }
 #film p { position: absolute; right: 5vw; bottom: 4vh; font-size: 15px; text-shadow: 0 1px 8px #000; }
 #film p { display: flex; gap: 8px; pointer-events: auto; }
 #film button { margin: 0; padding: 8px 14px 9px; font-size: 15px; font-weight: 600; background: rgba(11, 14, 19, 0.7); color: var(--paper); clip-path: none; }
@@ -339,7 +341,7 @@ button.cat small { font-size: 12.5px; line-height: 1.3; color: #c9bbaf; }
 #g-tabs { margin: 0 0 14px; }
 #g-tabs button[aria-selected='true'] { background: var(--ember); color: var(--ink); }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; }
-.keys div { display: grid; grid-template-columns: 62px 1fr; align-items: center; font-size: 15px; white-space: nowrap; }
+.keys div { display: grid; grid-template-columns: 72px 1fr; align-items: center; font-size: 15px; white-space: nowrap; }
 .keys dt { display: flex; gap: 5px; }
 #best { margin-top: 14px; color: var(--dim); font-size: 15px; }
 #sync { margin-top: 4px; color: var(--dim); font-size: 13px; }
@@ -351,6 +353,7 @@ button.cat small { font-size: 12.5px; line-height: 1.3; color: #c9bbaf; }
 #load { position: fixed; inset: 0; background: var(--ink); display: grid; place-content: center; text-align: center; gap: 10px; z-index: 9; transition: opacity 0.7s; }
 #load b { font-size: 52px; font-weight: 900; color: var(--orange); }
 #load span { color: var(--dim); }
+html:lang(en) #load span:not(:lang(en)), html:lang(pl) #load span:not(:lang(pl)), html:lang(uk) #load span:not(:lang(uk)) { display: none; }
 #load.err span { color: #ff7a5c; max-width: 44ch; }
 #load.off { opacity: 0; pointer-events: none; }
 
@@ -441,7 +444,7 @@ body.touch #eye kbd { display: none; }
   #stats { grid-template-columns: 1fr 1fr; gap: 5px 22px; font-size: 14px; margin-bottom: 8px; } #stats div { padding-bottom: 4px; } #stats .sum { grid-column: 1 / -1; font-size: 20px; }
   #talk { bottom: max(10px, env(safe-area-inset-bottom)); gap: 16px; padding: 14px 18px 12px 14px; } #talk canvas { width: 116px; height: 116px; } #talk > div { min-height: 116px; } #talk strong { font-size: 17px; } #talk p { font-size: 15.5px; margin-top: 4px; min-height: 2.8em; } #talk-options { margin-top: 6px; gap: 6px; } #talk-options button { font-size: 14.5px; padding: 9px 12px 10px; }
   #photo .deck { bottom: 8px; gap: 7px 16px; padding: 10px 14px; } #photo > p { top: calc(10px + env(safe-area-inset-top)); font-size: 13px; } .chips { gap: 4px; } .chips button { font-size: 13px; padding: 7px 9px 8px; } .dials label { font-size: 12px; } .dials input { margin-top: 2px; } #photo .row { gap: 6px; } #photo .row button { font-size: 14px; padding: 10px 14px 11px; }
-  #film strong { font-size: 30px; } #film span { bottom: calc(3vh + 36px); font-size: 14px; }
+  #film > strong { font-size: 30px; } #film > span { bottom: calc(3vh + 36px); font-size: 14px; }
 }
 /* Пальцами фото открывается из паузы, а полоска зрения видна, только когда она в деле. */
 body.touch #touch nav button:last-child { display: none; }
@@ -479,7 +482,7 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
 
   /* Телефон прямо: заказ во всю ширину, приборы над руками. */
   .clock { top: 10px; } .clock .cap, .cash .cap { display: none; } .clock b { font-size: 40px; } .clock i { top: 10px; font-size: 18px; left: calc(100% + 6px); }
-  .cash, body.touch .cash { top: 12px; left: 14px; } .cash b { font-size: 25px; } .cash small { font-size: 14px; } #combo { margin-top: 3px; padding: 2px 7px; font-size: 11.5px; } #vs { font-size: 12px; margin: 3px 0 0; display: block; }
+  .cash, body.touch .cash { top: 8px; left: 14px; } .cash b { font-size: 25px; } .cash small { font-size: 14px; } #combo { margin-top: 1px; padding: 2px 7px; font-size: 11.5px; } #vs { font-size: 12px; margin: 1px 0 0; display: block; }
   #bill, body.touch #bill { top: 70px; left: 14px; right: 14px; width: auto; padding: 10px 12px 9px; } #bill header { min-height: 46px; gap: 10px; } #mug { width: 46px; height: 46px; } #bill strong { font-size: 15px; margin: 0; } #bill .cap { font-size: 11.5px; } #bill p { display: none; } #bill .bar { height: 5px; margin: 6px 0 5px; } #bill footer { font-size: 14px; } #cargo { font-size: 12px; margin: 0 0 4px; }
   #trial, body.touch #trial { top: 70px; left: 14px; right: 14px; width: auto; } #race, body.touch #race { top: 70px; left: 14px; right: 14px; padding: 8px 18px 9px 14px; } #race b { font-size: 46px; } #race strong { font-size: 15px; } #race div span { font-size: 19px; }
   #map, body.touch #map { top: 194px; bottom: auto; left: 14px; width: 104px; height: 104px; }
@@ -498,7 +501,7 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
   #stick { width: 50%; top: 40%; } #stick:not(.act) i { left: calc(var(--l) + 70px) !important; }
   #pad-drift { right: calc(var(--r) + 86px); } #touch #pad-brake, #touch #pad-eye { bottom: calc(var(--b) + 84px); height: 60px; } #touch #pad-eye { right: calc(var(--r) + 86px); }
   #touch #pad-hack { right: var(--r); bottom: calc(var(--b) + 208px); }
-  body.touch #ask { left: auto; right: var(--r); transform: none; bottom: calc(var(--b) + 152px); padding: 12px 16px 13px; font-size: 14.5px; }
+  body.touch #ask { left: auto; right: var(--r); transform: none; bottom: calc(var(--b) + 152px); padding: 11px 14px 12px; font-size: 14px; white-space: normal; max-width: calc(100vw - 158px); line-height: 1.2; }
   .screen { align-items: safe flex-end; padding: max(18px, env(safe-area-inset-top)) 22px max(26px, env(safe-area-inset-bottom)); background: linear-gradient(0deg, rgba(11, 14, 19, 0.96) 0%, rgba(11, 14, 19, 0.86) 42%, rgba(11, 14, 19, 0) 68%); }
   #garage, #over { background: linear-gradient(0deg, rgba(11, 14, 19, 0.96) 0%, rgba(11, 14, 19, 0.86) 62%, rgba(11, 14, 19, 0.2) 100%); }
   #garage { background: rgba(11, 14, 19, 0.84); }
@@ -507,7 +510,7 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
   #stats { gap: 6px; font-size: 15px; margin-bottom: 14px; } #stats div { padding-bottom: 5px; } #stats .sum { font-size: 22px; }
   #talk { bottom: max(14px, env(safe-area-inset-bottom)); width: calc(100vw - 28px); gap: 14px; padding: 16px 16px 14px; } #talk canvas { width: 84px; height: 84px; } #talk > div { min-height: 150px; } #talk strong { font-size: 18px; } #talk p { font-size: 16px; } #talk-options button { font-size: 15.5px; padding: 11px 12px 12px; }
   #photo .deck { bottom: max(12px, env(safe-area-inset-bottom)); grid-template-columns: 1fr; gap: 11px; padding: 13px 14px; } .chips { gap: 5px; } .chips button { font-size: 14px; padding: 9px 11px 10px; } #photo .row button { font-size: 16px; padding: 12px 18px 13px; } #photo > p { left: 16px; right: 16px; }
-  #film strong { font-size: 30px; bottom: calc(3vh + 54px); } #film span { bottom: calc(3vh + 90px); font-size: 14px; } #film p { left: 5vw; right: auto; bottom: 3vh; }
+  #film > strong { font-size: 21px; bottom: calc(3vh + 58px); white-space: nowrap; } #film > span { bottom: calc(3vh + 86px); font-size: 14px; } #film p { left: 5vw; right: auto; bottom: 3vh; }
   #turn::before { content: ''; width: 58px; height: 100px; border: 5px solid var(--cyan); border-radius: 12px; margin-bottom: 26px; animation: turn 2.4s ease-in-out infinite; }
 }
 @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }

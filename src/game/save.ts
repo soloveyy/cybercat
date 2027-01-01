@@ -1,3 +1,4 @@
+import { type Lang, LANGS } from '../i18n';
 import { type Look, STOCK } from '../player/looks';
 
 /** Прогресс игрока между сменами. Хранится в браузере. */
@@ -22,6 +23,7 @@ export interface Save {
   taught: boolean;
   /** Имя в таблице заезда дня. */
   name: string;
+  lang: Lang;
   /** auto сам решает по устройству и скорости кадров. */
   gfx: 'auto' | 'high' | 'light';
   /** auto — станция района, по которому едешь. */
@@ -33,10 +35,16 @@ export interface Save {
   ledger?: Ledger;
 }
 const KEY = 'cybercat.save';
-const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], look: { ...STOCK, stickers: [] }, cats: [], story: { step: 0, flags: {} }, races: {}, trials: {}, medals: {}, taught: false, name: '', gfx: 'auto', radio: 'auto', sound: 'on', talk: 'mild' });
-type Setting = 'gfx' | 'radio' | 'sound' | 'talk';
+/** Язык браузера, если игра на него переведена. Тот же выбор делает строчка в index.html, пока игра грузится. */
+const native = (): Lang => {
+  const l = navigator.language.slice(0, 2).toLowerCase();
+  return l in LANGS ? (l as Lang) : 'en';
+};
+const fresh = (): Save => ({ bank: 0, best: 0, shifts: 0, levels: {}, paint: 'ember', owned: ['ember'], look: { ...STOCK, stickers: [] }, cats: [], story: { step: 0, flags: {} }, races: {}, trials: {}, medals: {}, taught: false, name: '', lang: native(), gfx: 'auto', radio: 'auto', sound: 'on', talk: 'mild' });
+type Setting = 'lang' | 'gfx' | 'radio' | 'sound' | 'talk';
 /** Настройки этого устройства и их допустимые значения. */
 export const SETTINGS: { [K in Setting]: readonly Save[K][] } = {
+  lang: ['en', 'pl', 'uk'],
   gfx: ['auto', 'high', 'light'],
   radio: ['auto', 'old', 'kazimierz', 'podgorze', 'huta', 'off'],
   sound: ['on', 'off'],

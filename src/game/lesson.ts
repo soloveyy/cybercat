@@ -1,17 +1,18 @@
+import { T, type Tip, lang } from '../i18n';
 import type { Game } from './ctx';
 import type { Doorstep } from './doorstep';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** keys — клавиши на компьютере, text — что делать ими, touch — то же для пальцев, lit — кнопка, которую подсветить. */
-interface Step { keys: string[]; text: string; touch: string; lit: string }
+/** keys — клавиши на компьютере, lit — кнопка, которую подсветить. Слова к шагам — в T.lesson.steps. */
+interface Step { keys: (string | (() => string))[]; lit: string }
 const STEPS: Step[] = [
-  { keys: ['W'], text: 'Hold to ride', touch: 'Put your left thumb down to ride', lit: 'stick' },
-  { keys: ['A', 'D'], text: 'Steer along the cyan arrows into the light', touch: 'Slide your thumb to steer. Follow the cyan arrows', lit: 'stick' },
-  { keys: ['Space'], text: 'Hold it as you turn the corner', touch: 'Hold Drift as you turn the corner', lit: 'pad-drift' },
-  { keys: ['Shift'], text: 'That drift charged your boost. Hold to use it', touch: 'That drift charged your boost. Hold Boost', lit: 'pad-boost' },
-  { keys: ['S'], text: 'Brake and stop in the pink light', touch: 'Pull your thumb down and stop in the pink light', lit: 'stick' },
-  { keys: ['Q'], text: 'She waited all night. Stop next to her and hold to purr', touch: 'She waited all night. Stop and hold the purr button', lit: 'ask' },
+  { keys: ['W'], lit: 'stick' },
+  { keys: ['A', 'D'], lit: 'stick' },
+  { keys: [() => T.page.space], lit: 'pad-drift' },
+  { keys: ['Shift'], lit: 'pad-boost' },
+  { keys: ['S'], lit: 'stick' },
+  { keys: ['Q'], lit: 'ask' },
 ];
 const RIDE = 0, PICK = 1, DRIFT = 2, BOOST = 3, STOP = 4, PURR = 5;
 /** Дальше этого от клиента про торможение не говорим, а просто ведём. */
@@ -41,7 +42,7 @@ export class Lesson {
     this.x = car.pos.x;
     this.z = car.pos.z;
     orders.calm = true;
-    orders.only(FROM, TO, 'Grandma in an exosuit');
+    orders.only(FROM, TO, 'grandma');
     this.door.lesson = true;
     traffic.share = 0.4;
     traffic.reset(car.pos.x, car.pos.z);
@@ -69,17 +70,22 @@ export class Lesson {
     document.body.dataset.lesson = String(i + 1);
     [...$('lesson-pips').children].forEach((p, k) => (p.className = k < i ? 'on' : k === i ? 'now' : ''));
     this.light(s.lit);
-    this.say(s.keys, s.text, s.touch);
+    this.say(s.keys, T.lesson.steps[i]);
     card.hidden = false;
     card.classList.remove('go');
     void card.offsetWidth;
     card.classList.add('go');
   }
-  private say(keys: string[], text: string, touch: string) {
-    if (this.shown === text + this.i) return;
-    this.shown = text + this.i;
-    $('lesson-keys').replaceChildren(...keys.map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
-    $('lesson-text').textContent = document.body.classList.contains('touch') ? touch : text;
+  private say(keys: Step['keys'], tip: Tip) {
+    const id = `${lang}${this.i}${tip.key}`;
+    if (this.shown === id) return;
+    this.shown = id;
+    $('lesson-keys').replaceChildren(...keys.map((k) => Object.assign(document.createElement('kbd'), { textContent: typeof k === 'string' ? k : k() })));
+    $('lesson-text').textContent = document.body.classList.contains('touch') ? tip.touch : tip.key;
+  }
+  /** Сменился язык посреди урока. Указатель «к клиенту» update() поставит сам. */
+  relabel() {
+    if (this.on) this.say(STEPS[this.i].keys, T.lesson.steps[this.i]);
   }
   private next(i: number) {
     this.g.sound.play('gate');
@@ -110,8 +116,8 @@ export class Lesson {
     } else if (this.i === STOP) {
       const far = Math.hypot(car.pos.x - o.dest.x, car.pos.z - o.dest.z) > NEAR;
       this.light(far ? '' : STEPS[STOP].lit);
-      if (far) this.say([], 'Now follow the pink arrows to your client', 'Follow the pink arrows to your client');
-      else this.say(STEPS[STOP].keys, STEPS[STOP].text, STEPS[STOP].touch);
+      if (far) this.say([], T.lesson.follow);
+      else this.say(STEPS[STOP].keys, T.lesson.steps[STOP]);
     }
   }
   /** Посылка отдана: урок окончен. */

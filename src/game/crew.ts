@@ -1,24 +1,10 @@
+import { T } from '../i18n';
 import { clamp } from '../core/util';
 import type { Game } from './ctx';
 import type { Drones } from './drones';
 import type { Orders } from './orders';
 import { persist, save } from './save';
 
-/** Что умеет каждый прирученный кот. */
-export const TALENT: Record<string, { title: string; text: string }> = {
-  paczek: { title: 'Soft landing', text: 'Sits on the parcel: cargo takes 45% less damage' },
-  kluska: { title: 'Lucky charm', text: 'Once a minute keeps you in the saddle after a hard hit' },
-  zurek: { title: 'Dry paws', text: 'Wet roads and storms no longer steal your grip' },
-  pixel: { title: 'Drone tease', text: 'Lures a drone away every 20 seconds' },
-  ogorek: { title: 'Alley guide', text: 'Shortcuts stay on the map without night vision' },
-  kefir: { title: 'Peacemaker', text: 'Clients calm down twice as fast, late orders wait longer' },
-  sezam: { title: 'Roof cat', text: 'Forgives botched tricks, rooftop orders pay +40%' },
-  szprotka: { title: 'Good nose', text: 'Finds the address early: +20% time on every order' },
-  mruczek: { title: 'Night eyes', text: 'Night vision lasts longer and charges twice as fast' },
-  bigos: { title: 'Brawler', text: 'Bikers fall from lighter hits and pay double' },
-  neon: { title: 'Live wire', text: 'Boost slowly charges on its own' },
-  krolowa: { title: 'Royal smile', text: 'Tips are half as big again' },
-};
 export const SEATS = 2;
 const PIXEL = 20, LUCK = 60;
 
@@ -67,7 +53,7 @@ export class Crew {
   save() {
     if (!this.has('kluska') || this.luck > 0) return false;
     this.luck = LUCK;
-    this.g.hud.pop('Kluska pulled you back up', 'mid', 'orange');
+    this.g.hud.pop(T.strays.kluska, 'mid', 'orange');
     this.g.sound.play('meow');
     return true;
   }
@@ -78,7 +64,7 @@ export class Crew {
     if (this.has('neon') && !car.boosting) car.boost = clamp(car.boost + 0.04 * dt);
     if (this.has('pixel') && this.tease <= 0 && this.drones.chasing) {
       this.tease = PIXEL;
-      if (this.drones.lure()) hud.pop('Pixel lured a drone away', 'mid', 'cyan'), sound.play('meow');
+      if (this.drones.lure()) hud.pop(T.strays.pixel, 'mid', 'cyan'), sound.play('meow');
     }
   }
 }

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { type Lang, lang } from '../i18n';
 import type { Game } from './ctx';
 import { type Save, save } from './save';
 
 /** Что говорит улица. Прохожие и водители в Кракове говорят по-польски. Без мата, оскорблений и угроз. */
-const MILD = {
+const POLISH = {
   walk: [
     'Kurczę, moje pierogi!', 'Jasny gwint, znowu ten kot!', 'Chodnik jest dla ludzi!', 'Kurczę blade!', 'Olaboga, kot na skuterze!', 'O matko, moja zupa!', 'Niech mnie gęś kopnie!',
     'Na ulicę, wąsaczu!', 'Rany Julek, mój kapelusz!', 'Patrz, gdzie jedziesz, futrzaku!', 'Psiakość, mój obwarzanek!', 'Ejże, tu się spaceruje!', 'Kot na skuterze… idę spać.', 'Babciu, uważaj, kot!',
@@ -13,9 +14,22 @@ const MILD = {
   tram: ['Z torów, kocie, z torów!', 'Tory to nie parking!', 'Dzyń, dzyń! Tramwaj jedzie!', 'Przez kota się spóźnimy!'],
   fall: ['O rany, żyje?', 'Ojej, nic ci nie jest?', 'Na cztery łapy! No, prawie…', 'Spokojnie, kot ma dziewięć żyć!'],
 };
-export type Rude = keyof typeof MILD;
-/** Настоящий мат. Звучит, только если игрок сам включил его в настройках и подтвердил, что ему есть 18. */
-const RAW: Record<Rude, string[]> = {
+export type Rude = keyof typeof POLISH;
+type Talk = Record<Rude, readonly string[]>;
+/** В украинской версии улица говорит по-украински: так же мягко, но по-своему, а не перевод. */
+const UKRAINIAN: Talk = {
+  walk: [
+    'Ой лишенько, мої вареники!', 'Трясця, знову цей кіт!', 'Тротуар для людей!', 'Овва! Кіт на скутері!', 'Матінко, мій борщ!', 'Йой, мій капелюх!', 'Хай тебе качка копне!',
+    'Гей, вусатий, дорога он там!', 'Дивись, куди їдеш, пухнастий!', 'А щоб тебе, мій обважанек!', 'Агов, тут люди гуляють!', 'Кіт на скутері… Піду спати.', 'Бабусю, обережно, кіт!', 'Отакої!',
+    'Хто дав котові ключі?!', 'Мамо, я теж хочу такий скутер!', 'Гей-гей, пане коте!', 'Ху, пронесло!', 'Гарбуз тобі, а не чайові!', 'Ой, мої капці!',
+  ],
+  driver: ['Трясця, моя фарба!', 'Ой, нова ж машина!', 'Щойно з мийки!', 'Хто тебе вчив їздити, вусатий?!', 'Агов, коте, тут усі стоять у заторі!', 'А поворотник увімкнути?!', 'Матінко, мій бампер!', 'Гей, я на червоному стою!'],
+  tram: ['З колії, коте, з колії!', 'Колія не стоянка!', 'Дзень-дзелень! Трамвай їде!', 'Через кота запізнимося!'],
+  fall: ['Ой, живий?', 'Ой лишенько, не забився?', 'На чотири лапи! Ну, майже…', 'Спокійно, у кота дев’ять життів!'],
+};
+const MILD: Record<Lang, Talk> = { en: POLISH, pl: POLISH, uk: UKRAINIAN };
+/** Настоящий мат, только польский на любом языке игры. Звучит, только если игрок сам включил его в настройках и подтвердил, что ему есть 18. */
+const RAW: Talk = {
   walk: [
     'Kurwa mać!', 'Ja pierdolę!', 'O kurwa!', 'Noż kurwa!', 'Jak jeździsz, baranie?!', 'Pojebało cię?!', 'Spierdalaj z chodnika!', 'Patrz, kurwa, jak jedziesz!', 'Zajebię ci ten skuter!',
     'Jebany kurier!', 'Co jest, do chuja?!', 'Kurwa, moje pierogi!', 'Ja pierdolę, znowu ten kot!', 'Chodnik, kurwa, jest dla ludzi!', 'Na ulicę, kurwa!', 'Popierdoliło cię, sierściuchu?!',
@@ -25,7 +39,8 @@ const RAW: Record<Rude, string[]> = {
   tram: ['Z torów, kurwa!', 'Spierdalaj z torów!', 'Tory to nie parking, kurwa!', 'Rozkład mi, kurwa, rozjebiesz!'],
   fall: ['O kurwa… żyje?', 'Ja pierdolę, ale jebnął!', 'Dobrze ci tak, kurwa!', 'Kurwa, dziewięć żyć!'],
 };
-export const LINES: Record<Save['talk'], Record<Rude, string[]>> = { mild: MILD, raw: RAW };
+/** Что и на каком языке кричат при этих настройках. */
+export const chorus = (talk: Save['talk'], l: Lang): { lang: string; lines: Talk } => (talk === 'raw' ? { lang: 'pl', lines: RAW } : { lang: l === 'uk' ? 'uk' : 'pl', lines: MILD[l] });
 interface Bubble { el: HTMLElement; p: THREE.Vector3; t: number; x: number; y: number; side: number; fresh: boolean }
 
 /** Реплики улицы: облачко над человеком. Только текст, без озвучки. */
@@ -40,7 +55,6 @@ export class StreetTalk {
     const box = document.getElementById('says')!;
     for (let i = 0; i < 2; i++) {
       const el = document.createElement('p');
-      el.lang = 'pl';
       el.hidden = true;
       box.append(el);
       this.list.push({ el, p: new THREE.Vector3(), t: 0, x: 0, y: 0, side: 1, fresh: true });
@@ -58,7 +72,7 @@ export class StreetTalk {
   say(kind: Rude, x: number, y: number, z: number) {
     const b = this.list.find((q) => q.t <= 0);
     if (!b || this.cool > 0) return;
-    const all = LINES[save.talk][kind], old = (this.used[save.talk + kind] ??= []);
+    const set = chorus(save.talk, lang), all = set.lines[kind], old = (this.used[save.talk + set.lang + kind] ??= []);
     let i = Math.floor(Math.random() * all.length);
     while (old.includes(i)) i = (i + 1) % all.length;
     old.push(i);
@@ -69,6 +83,7 @@ export class StreetTalk {
     b.p.set(x, y, z);
     b.fresh = true;
     b.side = (x - this.g.car.pos.x) * -Math.cos(this.g.car.heading) + (z - this.g.car.pos.z) * Math.sin(this.g.car.heading) > 0 ? 1 : -1;
+    b.el.lang = set.lang;
     b.el.textContent = text;
     b.el.hidden = false;
     b.el.classList.remove('go');

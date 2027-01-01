@@ -1,15 +1,15 @@
+import { T } from '../i18n';
 import { clamp, damp } from '../core/util';
 import type { Game } from './ctx';
 
 export type Cargo = 'plain' | 'soup' | 'glass' | 'bomb' | 'fuel';
-interface Kind { label: string; color: string; pay: number; tip: string; items: string[] }
-
-export const CARGO: Record<Cargo, Kind> = {
-  plain: { label: '', color: '#00e5ff', pay: 1, tip: '', items: ['plasma pierogi', 'poppy seed obwarzanek', 'a paw for a cyberdog', 'an unlabeled flash drive', 'a sock. Just one', 'zapiekanka XXL', 'a build-your-own drone kit', 'night-shift medicine'] },
-  soup: { label: 'Do not spill', color: '#ffb23e', pay: 1.35, tip: 'Soup on board: hard turns, drifts and jumps spill it', items: ['ramen, filled to the brim', 'żurek in an open pot', 'four coffees, no lids', 'barszcz, dangerously red'] },
-  glass: { label: 'Fragile', color: '#8fe9ff', pay: 1.3, tip: 'Fragile cargo: every bump costs three times more', items: ['a Wawel layer cake', 'grandma’s crystal vase', 'a rack of vintage CRT tubes', 'an aquarium. Occupied'] },
-  bomb: { label: 'Ticking', color: '#ff3a24', pay: 1.9, tip: 'It’s ticking! Stay above 40 km/h or it goes off', items: ['a suspiciously warm box', 'a box that hums back', 'an alarm clock. Probably'] },
-  fuel: { label: 'Volatile', color: '#b4ff39', pay: 1.5, tip: 'Volatile fuel: free boost from the fumes, but one hard crash and it blows', items: ['a crate of CAT FUEL', 'plasma cells, no paperwork', 'homemade rocket fuel'] },
+/** Цвет и доплата. Названия, советы и что внутри — в T.cargo. */
+export const CARGO: Record<Cargo, { color: string; pay: number }> = {
+  plain: { color: '#00e5ff', pay: 1 },
+  soup: { color: '#ffb23e', pay: 1.35 },
+  glass: { color: '#8fe9ff', pay: 1.3 },
+  bomb: { color: '#ff3a24', pay: 1.9 },
+  fuel: { color: '#b4ff39', pay: 1.5 },
 };
 /** Ниже этой скорости коробка начинает отсчёт: 40 км/ч. */
 const FUSE_SPEED = 11.1;
@@ -38,7 +38,7 @@ export class CargoWatch {
     this.a = 0;
     this.px = this.g.car.vel.x;
     this.pz = this.g.car.vel.z;
-    const k = CARGO[this.kind];
+    const k = T.cargo[this.kind];
     if (k.tip) {
       this.g.hud.pop(k.label, 'mid', this.kind === 'bomb' ? 'red' : 'orange');
       if (!this.seen.has(this.kind)) this.g.hud.hint(k.tip);
@@ -78,7 +78,7 @@ export class CargoWatch {
     this.a = damp(this.a, Math.min(70, Math.hypot(ax, az)), 7, dt);
     this.hold -= dt;
     if (!orders.current) return hud.cargo(null);
-    const k = CARGO[this.kind];
+    const { label } = T.cargo[this.kind];
     if (this.kind === 'soup' && !this.g.fallen) this.spill(clamp((this.a - 27) / 40, 0, 1) * (car.drifting ? 0.34 : 0.22) * dt);
     if (this.kind === 'fuel') {
       car.boost = Math.min(1, car.boost + 0.11 * dt);
@@ -95,7 +95,7 @@ export class CargoWatch {
       }
       if (this.fuse <= 0) return this.blast();
     }
-    hud.cargo(k.label ? { label: k.label, color: k.color, v: this.kind === 'bomb' ? this.fuse : orders.intact } : null);
+    hud.cargo(label ? { label, color: CARGO[this.kind].color, v: this.kind === 'bomb' ? this.fuse : orders.intact } : null);
   }
 
   /** Взрыв: груз потерян, машины вокруг разлетаются, кот летит. */
@@ -109,7 +109,7 @@ export class CargoWatch {
     fx.burst(60, p.x, p.y + 1, p.z, 8, [6, 1, 0.2], 0.14);
     for (let i = 0; i < 26; i++) fx.emit(p.x, p.y + 1, p.z, (Math.random() - 0.5) * 7, 2 + Math.random() * 5, (Math.random() - 0.5) * 7, 0.2, 0.18, 0.18, 1.4, 0.9, -1.2);
     traffic.blast(p.x, p.z, 15, 13);
-    hud.pop('Boom', 'big', 'red');
+    hud.pop(T.boom, 'big', 'red');
     this.g.fall(17, car.vel.x * 0.7, car.vel.z * 0.7, 6.5);
     this.onBlast();
   }
