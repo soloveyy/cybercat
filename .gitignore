@@ -6,3 +6,6 @@ dist
 .claude/settings.local.json
 *.zip
 /images/
+# пробы и кэш записей ElevenLabs
+.voice
+voice-try
