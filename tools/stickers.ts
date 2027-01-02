@@ -9,6 +9,7 @@ import { neonEnvironment } from '../src/player/materials';
 import { Pcat } from '../src/player/pcat';
 import { LIST, strayModel } from '../src/player/stray';
 import { shared } from '../src/render/glsl';
+import { clownFace, clownKit, eyeSmile, laughFace, okPaw, shakePaws, tears, thumbPaw } from './paws';
 
 /**
  * Мастерская стикеров: рисует набор и отдаёт готовые картинки скрипту scripts/stickers.mjs.
@@ -159,6 +160,29 @@ function head(mood: Mood, yaw: number, pitch: number, roll = 0) {
   cat.head.position.copy(was);
   return c;
 }
+/** Голова и всё, что к ней добавлено: лапа рядом, слёзы, парик. face — своё лицо вместо игрового. */
+function dressed(mood: Mood, turn: [number, number, number], worn: THREE.Object3D[], near: THREE.Object3D[] = [], face?: THREE.Texture, view: [number, number, number, number] = [0, 0.03, 2.9, 26]) {
+  cat.setMood(mood);
+  const own = cat as unknown as { face: THREE.MeshPhysicalMaterial }, was = own.face.map, home = cat.head.parent!, place = cat.head.position.clone(), g = new THREE.Group(), all = new THREE.Group();
+  cat.head.position.set(0, 0, 0);
+  cat.head.rotation.set(0, 0, 0);
+  if (face) own.face.map = face;
+  g.add(cat.head, ...worn);
+  g.rotation.set(...turn);
+  all.add(g, ...near);
+  const c = shoot(all, [view[0], view[1] + 0.03, view[2]], [view[0], view[1], 0], view[3]);
+  own.face.map = was;
+  home.add(cat.head);
+  cat.head.position.copy(place);
+  return c;
+}
+/** Лапа рядом с головой: размер, место и поворот. */
+function put(o: THREE.Object3D, k: number, at: [number, number, number], turn: [number, number, number] = [0, 0, 0]) {
+  o.scale.setScalar(k);
+  o.position.set(...at);
+  o.rotation.set(...turn);
+  return o;
+}
 function strays(ids: string[], at = 0.45) {
   const g = new THREE.Group();
   ids.forEach((id, i) => {
@@ -189,7 +213,7 @@ async function dozing() {
 
 // ---------- сборка ----------
 const INK = '#0b0e13';
-interface Look { pic: () => Promise<Layer> | Layer; bg: string; tilt?: number; turn?: number; /** Высота картинки в наборе и её сдвиг. */ h?: number; y?: number; extra?: (g: G) => void }
+interface Look { pic: () => Promise<Layer> | Layer; bg: string; tilt?: number; turn?: number; /** Высота картинки в наборе и её сдвиг. */ h?: number; y?: number; extra?: (g: G) => void; /** Рисовать extra позади кота. */ behind?: boolean }
 const speed = (g: G) => {
   for (const [x, y, w, c] of [[14, 150, 120, HEX.cyan], [44, 196, 74, '#ffffff'], [6, 244, 104, HEX.magenta], [36, 292, 70, HEX.cyan]] as const) {
     g.fillStyle = c;
@@ -197,6 +221,40 @@ const speed = (g: G) => {
     g.moveTo(x, y + 7), g.lineTo(x + w, y), g.lineTo(x + w, y + 14);
     g.fill();
   }
+};
+/** Пламя: языки трёх цветов друг за другом и искры. */
+const flames = (g: G) => {
+  const tongues: [number, number, number, number][] = [[84, 110, 205, -18], [144, 150, 320, 14], [226, 170, 412, -18], [310, 170, 380, 22], [378, 140, 305, -12], [432, 104, 195, 14]];
+  for (const [c, k, dy] of [['#ff2e10', 1, 0], ['#ff7a12', 0.8, 8], ['#ffc92e', 0.56, 14]] as const) {
+    g.fillStyle = c;
+    for (const [x, w0, h0, sway] of tongues) {
+      const w = w0 * k, h = h0 * k, y = 440 + dy, tip = y - h;
+      g.beginPath();
+      g.moveTo(x - w / 2, y);
+      g.bezierCurveTo(x - w * 0.72, y - h * 0.42, x - w * 0.02 + sway, y - h * 0.5, x + sway, tip);
+      g.bezierCurveTo(x + w * 0.2 + sway, y - h * 0.62, x + w * 0.72, y - h * 0.46, x + w / 2, y);
+      g.fill();
+    }
+  }
+  for (const [x, y, r, c] of [[34, 150, 9, '#ff7a12'], [82, 92, 7, '#ffc92e'], [470, 132, 9, '#ff7a12'], [418, 66, 7, '#ffc92e']] as const) {
+    g.fillStyle = c;
+    g.beginPath(), g.moveTo(x, y - r * 1.7), g.lineTo(x + r, y), g.lineTo(x, y + r * 1.7), g.lineTo(x - r, y), g.fill();
+  }
+};
+/** Зелёная галочка на значке. */
+const tick = (x: number, y: number, r: number) => (g: G) => {
+  g.save();
+  g.translate(x, y);
+  g.rotate(-0.1);
+  g.fillStyle = INK;
+  g.beginPath(), g.arc(0, 0, r, 0, 7), g.fill();
+  g.fillStyle = '#19e36b';
+  g.beginPath(), g.arc(0, 0, r * 0.87, 0, 7), g.fill();
+  g.strokeStyle = INK;
+  g.lineWidth = r * 0.3;
+  g.lineCap = g.lineJoin = 'round';
+  g.beginPath(), g.moveTo(-r * 0.42, r * 0.04), g.lineTo(-r * 0.1, r * 0.36), g.lineTo(r * 0.46, -r * 0.32), g.stroke();
+  g.restore();
 };
 const letters = (list: [string, number, number, number, number][], c: string) => (g: G) => {
   for (const [t, x, y, size, a] of list) {
@@ -225,13 +283,19 @@ const LOOKS: Record<StickerId, Look> = {
   no: { pic: () => head('angry', -0.28, 0.06, 0.08), bg: '#ff4a2e', h: 410 },
   what: { pic: () => head('shock', 0.2, -0.06, -0.06), bg: HEX.magenta, h: 410, extra: letters([['!', 462, 120, 130, 0.25], ['?', 62, 120, 120, -0.25]], '#ffd23e') },
   pack: { pic: () => art('pack'), bg: HEX.ember, h: 420 },
-  fast: { pic: () => riding({ mood: 'angry', eye: [4.6, 1.15, 1.9], at: [0, 0.92, -0.05], boost: 1, look: 0.75, pitch: 0.02, lean: 0.06 }), bg: HEX.cyan, h: 380, y: 26, extra: speed },
+  fast: { pic: () => riding({ mood: 'angry', eye: [4.6, 1.15, 1.9], at: [0, 0.92, -0.05], boost: 1, look: 0.75, pitch: 0.02, lean: 0.06 }), bg: HEX.cyan, h: 380, y: 26, extra: speed, behind: true },
   jump: { pic: () => riding({ mood: 'happy', eye: [3.4, 0.5, 3.4], at: [0, 1, 0], boost: 1, air: true, look: 0.5, pitch: -0.5, lean: -0.1 }), bg: HEX.magenta, h: 430 },
   oops: { pic: crashed, bg: '#ffd23e', h: 440, extra: letters([['★', 74, 130, 84, -0.2], ['★', 448, 90, 60, 0.3], ['★', 452, 250, 40, 0.1]], '#ffd23e') },
   bye: { pic: () => riding({ mood: 'happy', eye: [3.1, 1.5, -3.6], at: [0, 0.95, 0], look: 1.7, steer: -0.1 }), bg: HEX.ember, h: 430 },
   coins: { pic: () => head('smirk', 0.24, 0.02), bg: HEX.amber, h: 380, extra: letters([[COIN, 70, 190, 110, -0.25], [COIN, 452, 150, 92, 0.3], [COIN, 428, 320, 120, 0.1], [COIN, 84, 330, 84, 0.2]], '#ffc21a') },
   strays: { pic: () => strays(['paczek', 'krolowa', 'kefir']), bg: HEX.cyan, h: 400, y: 34 },
   spy: { pic: () => strays(['pixel']), bg: HEX.magenta, h: 420 },
+  okay: { pic: () => dressed('smirk', [0.02, 0.06, 0.1], [], [put(okPaw(), 0.25, [0.475, -0.2, 0.36], [0, -0.1, -0.06])], undefined, [0.16, 0, 3.2, 28]), bg: HEX.ember, h: 400 },
+  shake: { pic: () => shoot(shakePaws(), [0, 0.25, 7], [0, 0.05, 0], 30), bg: HEX.cyan, h: 360, y: 52, extra: letters([['★', 76, 84, 76, -0.2], ['★', 256, 62, 52, 0.1], ['★', 432, 92, 84, 0.2]], '#ffd23e') },
+  laugh: { pic: () => dressed('happy', [-0.02, 0.1, -0.14], [eyeSmile(), tears()], [], laughFace()), bg: '#ffd23e', h: 400 },
+  clown: { pic: () => dressed('happy', [-0.06, 0.12, 0.08], [clownKit()], [], clownFace()), bg: HEX.magenta, h: 384, tilt: -0.03 },
+  fire: { pic: () => head('smirk', 0.16, 0.05, -0.05), bg: '#ff4a2e', h: 296, y: 84, extra: flames, behind: true },
+  done: { pic: () => dressed('happy', [0.03, 0.06, 0.1], [], [put(thumbPaw(), 0.28, [0.36, -0.25, 0.38], [0, -0.1, 0.02])], undefined, [0.14, 0, 3.2, 28]), bg: '#19e36b', h: 400, extra: tick(436, 74, 52) },
   night: { pic: dozing, bg: '#7a8cff', h: 350, turn: -1.15, y: 30, extra: letters([['Z', 398, 128, 96, 0.14], ['Z', 452, 62, 62, 0.2], ['z', 340, 62, 46, -0.1]], '#9fd8ff') },
 };
 
@@ -289,8 +353,7 @@ async function sticker(id: StickerId, lang: Lang, pic: Layer) {
   if (l.extra) {
     const [u, q] = canvas(SIZE, SIZE);
     l.extra(q);
-    // Линии скорости позади кота, остальное — поверх.
-    if (l.extra === speed) (g.globalCompositeOperation = 'destination-over'), g.drawImage(u, 0, 0), (g.globalCompositeOperation = 'source-over');
+    if (l.behind) (g.globalCompositeOperation = 'destination-over'), g.drawImage(u, 0, 0), (g.globalCompositeOperation = 'source-over');
     else g.drawImage(u, 0, 0);
   }
   label(g, text, l.bg, l.tilt ?? -0.045);
@@ -303,9 +366,12 @@ async function main() {
   document.documentElement.style.overflow = 'auto';
   const q = new URLSearchParams(location.search), langs = (q.get('lang')?.split(',') ?? ['en', 'pl', 'uk']) as Lang[], send = q.has('send');
   let n = 0;
-  for (const id of Object.keys(LOOKS) as StickerId[]) {
-    const pic = await LOOKS[id].pic();
+  // Номер берём из списка подписей, там же порядок набора. only — посмотреть или пересобрать часть.
+  const only = q.get('only')?.split(',');
+  for (const id of Object.keys(STICKERS) as StickerId[]) {
     n++;
+    if (only && !only.includes(id)) continue;
+    const pic = await LOOKS[id].pic();
     for (const lang of langs) {
       const c = await sticker(id, lang, pic);
       document.body.append(c);

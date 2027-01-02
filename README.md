@@ -133,8 +133,11 @@ game runs on AWS Amplify, which rebuilds it after every push to `main`.
 One more build is made for game portals: `npm run build:crazy` packs the main game into `dist-crazy`. It has no outside links,
 and ads come only from the portal itself.
 
-Progress is kept in the browser. The shared daily leaderboard and progress across devices only work where the game is
-opened as a Claude artifact; everywhere else the daily run keeps your own results on your device.
+Progress is kept in the browser. The shared daily leaderboard runs on Firebase (`src/core/cloud.ts`, loaded only when the
+board is opened). It stores a random player id, a name picked from a fixed word list, the score and the recorded ride,
+nothing else; there is no analytics. Who may write what is decided by `firestore.rules`, which has to be published in the
+Firebase console after every change. Add `?emu` to the dev server address to use the local Firebase emulators instead.
+Portal builds come without the shared board.
 
 ## Rights
 

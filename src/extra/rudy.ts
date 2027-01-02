@@ -12,7 +12,7 @@ const W = speech({
     polski: 'The client gives directions in Polish, you ride. Seven lessons.',
     tailsName: 'Twelve Tails', tails: 'An attic for stray cats. They run errands while you’re away.',
     radio: 'Endless synthwave and a ride through the night.',
-    stickersName: 'Stickers', stickers: 'Eighteen of them, for Telegram and WhatsApp.',
+    stickersName: 'Stickers', stickers: 'Twenty-four of them, for Telegram and WhatsApp.',
   },
   pl: {
     title: 'Rudy the Cybercat, kurier Neo-Krakowa', language: 'Język', face: 'Rudy na skuterze na neonowej ulicy',
@@ -23,7 +23,7 @@ const W = speech({
     polski: 'Klient podaje drogę po polsku, a ty jedziesz. Siedem lekcji.',
     tailsName: 'Dwanaście ogonów', tails: 'Strych dla bezdomnych kotów. Pracują, kiedy ciebie nie ma.',
     radio: 'Synthwave bez końca i jazda przez noc.',
-    stickersName: 'Naklejki', stickers: 'Osiemnaście sztuk, na Telegram i WhatsApp.',
+    stickersName: 'Naklejki', stickers: 'Dwadzieścia cztery sztuki, na Telegram i WhatsApp.',
   },
   uk: {
     title: 'Rudy the Cybercat, кур’єр Нео-Кракова', language: 'Мова', face: 'Rudy на скутері на неоновій вулиці',
@@ -34,7 +34,7 @@ const W = speech({
     polski: 'Клієнт пояснює дорогу польською, а ти їдеш. Сім уроків.',
     tailsName: 'Дванадцять хвостів', tails: 'Горище для безпритульних котів. Вони працюють, поки тебе немає.',
     radio: 'Безкінечний синтвейв і нічна поїздка.',
-    stickersName: 'Стікери', stickers: 'Вісімнадцять штук, для Telegram і WhatsApp.',
+    stickersName: 'Стікери', stickers: 'Двадцять чотири штуки, для Telegram і WhatsApp.',
   },
 });
 function draw() {

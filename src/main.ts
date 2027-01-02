@@ -566,7 +566,7 @@ async function boot() {
     ghost.finish(sum);
     persist();
     const top = mode === 'daily' && daily.finish(ghost.record(sum));
-    $('rank-cap').textContent = mode === 'daily' ? (top ? T.over.place(daily.place, daily.table.length) : T.over.daily(coins(daily.best))) : rec && sum ? T.over.record : T.over.done;
+    $('rank-cap').textContent = mode === 'daily' ? (top && daily.place ? T.over.place(daily.place, daily.riders) : T.over.daily(coins(daily.best))) : rec && sum ? T.over.record : T.over.done;
     $('again').textContent = mode === 'daily' ? T.over.again : T.over.another;
     $('over-daily').textContent = mode === 'daily' ? T.over.board : T.over.dailyRun;
     $('rank').textContent = T.over.ranks[sum >= 1800 ? 3 : sum >= 900 ? 2 : sum >= 350 ? 1 : 0];

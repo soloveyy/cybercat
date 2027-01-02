@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// Общая таблица CYBERCAT. Читать можно всем, писать только свою строку и только за сегодня.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Номер дня по Гринвичу. Вчера тоже годится: заезд мог начаться до полуночи.
+    function fresh(n) {
+      let today = int(math.floor(request.time.toMillis() / 86400000));
+      return n is int && n <= today && n >= today - 1;
+    }
+    function mine(id) {
+      return request.auth != null && request.auth.uid == id;
+    }
+
+    // Строка таблицы: key = день * 1 000 000 + сумма, name — код позывного из готовых слов.
+    match /daily/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 1000;
+      allow create, update: if mine(id) && line(id, request.resource.data)
+        && (resource == null || request.resource.data.key >= resource.data.key);
+
+      function line(id, d) {
+        let sum = d.key % 1000000;
+        let ghost = get(/databases/$(db)/documents/ghosts/$(id)).data;
+        return d.keys().hasOnly(['key', 'name']) && d.keys().hasAll(['key', 'name'])
+          && d.key is int && sum > 0 && sum <= 50000
+          && d.name is string && d.name.matches('^[0-7]-[0-7]-[1-9][0-9]?$')
+          && fresh(int((d.key - sum) / 1000000))
+          && ghost.n == int((d.key - sum) / 1000000) && ghost.sum == sum;
+      }
+    }
+
+    // Запись заезда, чтобы другие могли гнаться за призраком.
+    match /ghosts/{id} {
+      allow get: if true;
+      allow create, update: if mine(id) && run(request.resource.data);
+
+      function run(d) {
+        return d.keys().hasOnly(['n', 'v', 'seed', 'shift', 'sum', 'step', 'data'])
+          && d.keys().hasAll(['n', 'v', 'seed', 'shift', 'sum', 'step', 'data'])
+          && fresh(d.n) && d.v is int && d.seed is int && d.shift is int
+          && d.sum is int && d.sum > 0 && d.sum <= 50000
+          && d.step is number && d.step > 0 && d.step <= 1
+          && d.data is string && d.data.size() > 0 && d.data.size() <= 40000;
+      }
+    }
+  }
+}

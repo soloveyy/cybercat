@@ -21,5 +21,11 @@ export const STICKERS = {
   strays: { emoji: '🐈', en: 'Meow?', pl: 'Miau?', uk: 'Няв?' },
   spy: { emoji: '👀', en: 'I see you', pl: 'Widzę cię', uk: 'Я все бачу' },
   night: { emoji: '😴', en: 'Good night', pl: 'Dobranoc', uk: 'На добраніч' },
+  okay: { emoji: '👌', en: 'Okay!', pl: 'Okej!', uk: 'Окей!' },
+  shake: { emoji: '🤝', en: 'Agreed!', pl: 'Zgoda!', uk: 'Згода!' },
+  laugh: { emoji: '😂', en: 'Hahaha!', pl: 'Hahaha!', uk: 'Ха-ха-ха!' },
+  clown: { emoji: '🤡', en: 'What a circus!', pl: 'Ale cyrk!', uk: 'Ну й цирк!' },
+  fire: { emoji: '🔥', en: 'That’s fire!', pl: 'Ogień!', uk: 'Вогонь!' },
+  done: { emoji: '✅', en: 'Done!', pl: 'Gotowe!', uk: 'Готово!' },
 } as const;
 export type StickerId = keyof typeof STICKERS;

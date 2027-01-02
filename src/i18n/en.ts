@@ -28,7 +28,7 @@ export const en = {
     start: 'Start shift', daily: 'Daily run', garage: 'Garage', ghost: 'Race your ghost', learn: 'Riding lesson', settings: 'Settings', music: 'Turn on the music', more: 'More with Rudy', share: 'Share',
     space: 'Space', keyRide: 'ride', keyBoost: 'boost', keyDrift: 'drift, air tricks', keyHack: 'hack drones', keyNight: 'night vision', keyPurr: 'purr', keyRace: 'races, trials',
     keyPhoto: 'photo mode', keyBack: 'look back', keyRadio: 'radio station', keySound: 'sound', keyPause: 'pause',
-    dailyLead: 'Same orders, same weather, same stock PCAT for everyone. Ride as often as you like, your best run counts.', dailyGo: 'Ride', dailyName: 'Your name on the board', back: 'Back',
+    dailyLead: 'Same orders, same weather, same stock PCAT for everyone. Ride as often as you like, your best run counts.', dailyGo: 'Ride', dailyName: 'Your name on the board', dailyNext: 'Another name', back: 'Back',
     bank: 'Catcoins:', coins: 'catcoins', tabUp: 'Upgrades', tabLook: 'Looks', tabCats: 'Cats', paint: 'Paint', kit: 'Body kit', rims: 'Rims', light: 'Rim light and underglow', stickers: 'Topcase stickers',
     paused: 'Paused', resume: 'Resume', photo: 'Photo mode',
     lang: 'Language', pad: 'Controls', gfx: 'Graphics', sound: 'Sound', radio: 'Radio', talk: 'Street talk', talkWhat: 'what people shout',
@@ -203,7 +203,7 @@ export const en = {
     foe: (name: string, coins: string) => `Ghost to beat: ${name}, ${coins}`, own: 'your best run', none: 'No ghost yet. Set the first time', left: (h: number, min: number) => `New run in ${h ? `${h} h ` : ''}${min} min`, sky: (hour: string, sky: string) => `${hour}, ${sky}`,
     loading: 'Loading the board…', off: 'The shared board is not reachable here. Your runs are saved on this device', closed: (kept: boolean) => `You can race everyone’s ghosts. Your own score ${kept ? 'is' : 'will be'} kept on this device only`,
     empty: 'Nobody has ridden today. Be the first on the board', someone: 'Someone',
-    /** Позывной новичка: слово и слово, вместе не длиннее 16 знаков. Дальше это просто имя, оно не переводится. */
+    /** Позывной: слово, слово и номер. В базе лежат места слов, поэтому порядок во всех языках один: сосед читает то же имя по-своему. */
     nick: [['Neon', 'Rainy', 'Midnight', 'Turbo', 'Rusty', 'Velvet', 'Lucky', 'Silent'], ['Paws', 'Whisker', 'Tail', 'Pierogi', 'Meow', 'Claw', 'Kitten', 'Mruczek']],
   },
   photo: { filters: ['Clean', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyber eye'], moods: { smirk: 'Smirk', angry: 'Fierce', happy: 'Happy', shock: 'Shocked' }, sign: 'Rudy CE-86, Neo-Kraków' },

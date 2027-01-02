@@ -1,5 +1,6 @@
 // Собирает стикеры с котом на трёх языках: node scripts/stickers.mjs
 // Только один язык: node scripts/stickers.mjs pl
+// Только часть набора, остальные файлы не тронуты: node scripts/stickers.mjs en,pl,uk okay,done
 // Рисует их страница tools/stickers.html в Chrome без окна, сюда она присылает готовые картинки.
 // На выходе public/stickers/<язык>/NN-имя.webp: 512 на 512 и легче 100 КБ, так просят Telegram и WhatsApp.
 import { execFile, spawn } from 'node:child_process';
@@ -47,12 +48,13 @@ const server = await createServer({
   }],
 });
 await server.listen();
-const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${join(tmp, 'profile')}`, '--no-first-run', '--use-angle=metal', `http://localhost:${server.config.server.port}/tools/stickers.html?send${process.argv[2] ? `&lang=${process.argv[2]}` : ''}`], { stdio: 'ignore' });
+const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${join(tmp, 'profile')}`, '--no-first-run', '--use-angle=metal', `http://localhost:${server.config.server.port}/tools/stickers.html?send${process.argv[2] ? `&lang=${process.argv[2]}` : ''}${process.argv[3] ? `&only=${process.argv[3]}` : ''}`], { stdio: 'ignore' });
 const late = setTimeout(() => finish.no(new Error('Страница не ответила за три минуты')), 180_000);
 try {
   await done;
   // Значок набора: 96 на 96, его просит WhatsApp. Он же — значок страницы.
-  await run('sips', ['-z', '96', '96', '-s', 'format', 'png', join(tmp, `${process.argv[2] ?? 'en'}-02-wink.png`), '--out', join(OUT, 'icon.png')]);
+  const wink = join(tmp, `${(process.argv[2] ?? 'en').split(',')[0]}-02-wink.png`);
+  if (existsSync(wink)) await run('sips', ['-z', '96', '96', '-s', 'format', 'png', wink, '--out', join(OUT, 'icon.png')]);
   console.log(`Готово: ${count} стикеров в ${OUT}`);
 } finally {
   clearTimeout(late);
