@@ -189,7 +189,7 @@ function boardAtlas(img: Cutouts) {
     neonText(g, t2, x + 512, y + 975, 48, '#ffffff', 940);
     g.restore();
   };
-  cell(0, '#5a0a6e', '#0a2d63', img.wink, 'CatEthnoAI', '未来は猫のもの · THE FUTURE IS MEOWS', HEX.magenta, [92, 20, 840]);
+  cell(0, '#5a0a6e', '#0a2d63', img.wink, 'RUDY CE-86', '未来は猫のもの · THE FUTURE IS MEOWS', HEX.magenta, [92, 20, 840]);
   cell(1, '#07465e', '#071a3a', img.ride, 'BEZPOSREDNIK', 'DIRECT DELIVERY · NO MIDDLEMEN', HEX.ember, [92, 0, 860]);
   cell(2, '#7a1445', '#2a0a55', img.happy, 'BORN TO DELIVER', '配達のために生まれた', HEX.cyan, [92, 10, 860]);
   cell(3, '#0c5560', '#3a0a4a', img.pack, 'DELIVERY UNIT', 'CE-86 · KRAKÓW · 24/7', HEX.amber, [92, 0, 840]);

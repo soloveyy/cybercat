@@ -1,3 +1,4 @@
+import { says } from './en-says';
 import { dj, ending, story } from './en-story';
 
 /** Совет, который на телефоне звучит иначе: там не клавиши, а кнопки со своими именами. */
@@ -22,9 +23,9 @@ export const en = {
   page: {
     clock: 'Shift', earned: 'Earned', kmh: 'km/h', boost: 'Boost', vision: 'Night vision', pause: 'Pause',
     padGas: 'Gas', padLeft: 'Steer left', padRight: 'Steer right', padBoost: 'Boost', padDrift: 'Drift', padBrake: 'Brake', padBack: 'Back', padNight: 'Night', padHack: 'Hack',
-    turn: 'Turn your phone sideways', turnWhy: 'The cat needs the whole road.', turnTall: 'Play upright',
-    lead: 'Neo-Kraków after dark. The corporations charge triple for delivery. The cat brings it straight to your door.',
-    start: 'Start shift', daily: 'Daily run', garage: 'Garage', ghost: 'Race your ghost', learn: 'Riding lesson', settings: 'Settings', share: 'Share',
+    turn: 'Turn your phone sideways', turnWhy: 'Rudy needs the whole road.', turnTall: 'Play upright',
+    lead: 'Neo-Kraków after dark. The corporations charge triple for delivery. Rudy brings it straight to your door.',
+    start: 'Start shift', daily: 'Daily run', garage: 'Garage', ghost: 'Race your ghost', learn: 'Riding lesson', settings: 'Settings', music: 'Turn on the music', more: 'More with Rudy', share: 'Share',
     space: 'Space', keyRide: 'ride', keyBoost: 'boost', keyDrift: 'drift, air tricks', keyHack: 'hack drones', keyNight: 'night vision', keyPurr: 'purr', keyRace: 'races, trials',
     keyPhoto: 'photo mode', keyBack: 'look back', keyRadio: 'radio station', keySound: 'sound', keyPause: 'pause',
     dailyLead: 'Same orders, same weather, same stock PCAT for everyone. Ride as often as you like, your best run counts.', dailyGo: 'Ride', dailyName: 'Your name on the board', back: 'Back',
@@ -32,10 +33,10 @@ export const en = {
     paused: 'Paused', resume: 'Resume', photo: 'Photo mode',
     lang: 'Language', pad: 'Controls', gfx: 'Graphics', sound: 'Sound', radio: 'Radio', talk: 'Street talk', talkWhat: 'what people shout',
     adult: 'Are you 18 or older?', adultText: 'Uncensored means real, strong Polish swearing. It is not for children. You can switch it back at any time.', adultNo: 'Keep it mild', adultYes: 'I’m 18 or older',
-    highlights: 'Highlights', keepRiding: 'Keep riding', filmNext: 'Next', filmPhoto: 'Photo',
+    double: 'Double the catcoins (watch an ad)', highlights: 'Highlights', keepRiding: 'Keep riding', filmNext: 'Next', filmPhoto: 'Photo', filmSave: 'Save video', rec: 'Recording', reelTitle: 'Your clip is ready', reelSave: 'Save', reelShare: 'Share',
     filter: 'Filter', mood: 'Expression', zoom: 'Zoom', tilt: 'Tilt', speed: 'Speed', photoSave: 'Save photo',
     photoMouse: 'Drag to orbit, right-drag to move, scroll to get closer.', photoHide: 'hide panel', photoFinger: 'Drag to orbit, pinch to get closer',
-    shot: 'Your photo of the cat', shotHold: 'Press and hold the photo to save it', close: 'Close',
+    shot: 'Your photo of Rudy', shotHold: 'Press and hold the photo to save it', close: 'Close',
   },
 
   unit: { m: (v: string) => `${v}\u00a0m`, s: (v: string) => `${v}\u00a0s`, kmh: (v: string) => `${v}\u00a0km/h`, coins: (n: number, v: string) => `${v}\u00a0${n === 1 ? 'catcoin' : 'catcoins'}` },
@@ -55,11 +56,11 @@ export const en = {
   },
 
   cargo: {
-    plain: { label: '', tip: '', items: ['plasma pierogi', 'poppy seed obwarzanek', 'a paw for a cyberdog', 'an unlabeled flash drive', 'a sock. Just one', 'zapiekanka XXL', 'a build-your-own drone kit', 'night-shift medicine'] },
-    soup: { label: 'Do not spill', tip: 'Soup on board: hard turns, drifts and jumps spill it', items: ['ramen, filled to the brim', 'żurek in an open pot', 'four coffees, no lids', 'barszcz, dangerously red'] },
-    glass: { label: 'Fragile', tip: 'Fragile cargo: every bump costs three times more', items: ['a Wawel layer cake', 'grandma’s crystal vase', 'a rack of vintage CRT tubes', 'an aquarium. Occupied'] },
-    bomb: { label: 'Ticking', tip: 'It’s ticking! Stay above 40 km/h or it goes off', items: ['a suspiciously warm box', 'a box that hums back', 'an alarm clock. Probably'] },
-    fuel: { label: 'Volatile', tip: 'Volatile fuel: free boost from the fumes, but one hard crash and it blows', items: ['a crate of CAT FUEL', 'plasma cells, no paperwork', 'homemade rocket fuel'] },
+    plain: { label: '', items: ['plasma pierogi', 'poppy seed obwarzanek', 'a paw for a cyberdog', 'an unlabeled flash drive', 'a sock. Just one', 'zapiekanka XXL', 'a build-your-own drone kit', 'night-shift medicine'] },
+    soup: { label: 'Do not spill', items: ['ramen, filled to the brim', 'żurek in an open pot', 'four coffees, no lids', 'barszcz, dangerously red'] },
+    glass: { label: 'Fragile', items: ['a Wawel layer cake', 'grandma’s crystal vase', 'a rack of vintage CRT tubes', 'an aquarium. Occupied'] },
+    bomb: { label: 'Ticking', items: ['a suspiciously warm box', 'a box that hums back', 'an alarm clock. Probably'] },
+    fuel: { label: 'Volatile', items: ['a crate of CAT FUEL', 'plasma cells, no paperwork', 'homemade rocket fuel'] },
   },
   boom: 'Boom',
   lessonItem: 'warm pierogi',
@@ -88,9 +89,9 @@ export const en = {
     special: 'Special delivery', wall: 'Meet the wall', lives: 'Nine lives', jam: 'Crash nearby, street closed', jamCat: 'Closed for cars, not for cats', go: 'Go',
   },
   order: {
-    board: 'Package on board', follow: 'Now follow the pink arrows to your client', half: 'Half pay, no thanks', purred: 'Purr accepted', fast: 'Lightning fast', done: 'Delivered', justInTime: 'Just in time', lateDone: 'Late, but delivered',
+    board: 'Package on board', half: 'Half pay, no thanks', purred: 'Purr accepted', fast: 'Lightning fast', done: 'Delivered', justInTime: 'Just in time', lateDone: 'Late, but delivered',
     saved: (sum: string) => `${sum}, streak saved`, tip: (sum: string, tip: string) => `${sum}, ${tip} in tips`, clipPurr: 'Purr diplomacy', clipRoof: 'Rooftop delivery', clipFast: 'Lightning delivery',
-    canSave: 'You can still save it: get there and purr to the client', hurry: 'Still worth it, just hurry', cold: 'Order went cold',
+    hurry: 'Still worth it, just hurry', cold: 'Order went cold',
   },
   start: {
     daily: 'Daily run', ghost: 'Beat your ghost', free: 'Let’s roll', chase: (name: string, coins: string) => `Chase the ghost of ${name}: ${coins}`, same: 'Same city, weather and orders for everyone today',
@@ -98,7 +99,7 @@ export const en = {
     skip: 'Skip lesson', quit: 'End shift',
   },
   over: {
-    place: (n: number, all: number) => `Your best today · ${th(n)} of ${all}`, daily: (coins: string) => `Daily run · your best is ${coins}`, record: 'New record', done: 'Shift over', again: 'Try again', another: 'Another shift', board: 'Leaderboard', dailyRun: 'Daily run',
+    place: (n: number, all: number) => `Your best today · ${th(n)} of ${all}`, daily: (coins: string) => `Daily run · your best is ${coins}`, record: 'New record', done: 'Shift over', again: 'Try again', noAd: 'No ad right now', another: 'Another shift', board: 'Leaderboard', dailyRun: 'Daily run',
     ranks: ['Trainee', 'Street Courier', 'No-Middleman Runner', 'Legend of Neo-Kraków'],
     earned: 'Earned', ghost: 'Against the ghost', delivered: 'Delivered', drift: 'Drift points', near: 'Near misses', tricks: 'Tricks', top: 'Top speed', strays: 'Strays',
     best: (coins: string) => `Best shift: ${coins}`, bank: (coins: string) => `Catcoins: ${coins}`, clip: 'Highlight', clipOf: (i: number, n: number) => `Highlight ${i} of ${n}`,
@@ -156,7 +157,7 @@ export const en = {
   finale: {
     first: 'KRAKORP sent the big one', rematch: 'Rematch', brief: 'ZOFIA: “Your refusal has arrived, courier.” Keep moving and dodge the red circles', ramp: 'Ramp', way: 'This way', wawel: 'Wawel',
     falls: 'Down it goes', hackEye: 'Hack the eye', toRamp: 'Hit the ramp', toRiver: 'Ride to the river', eyeOpen: 'Eye open: hack it', dodge: 'Dodge and keep riding',
-    tear: 'Tear up the KRAKORP contract', again: 'Rematch with the OVERSEER', call: 'Call the OVERSEER out', life: '+1 life', floorIt: 'Floor it', rampTip: 'bez_imienia: “Hard-light ramp at the river. Do not brake.”',
+    tear: 'Tear up the KRAKORP contract', again: 'Rematch with the OVERSEER', call: 'Call the OVERSEER out', life: '+1 life', floorIt: 'Floor it',
     vistula: 'Ride to the Vistula', vistulaTip: 'No shields left. Take it over the river and finish it in the air', opened: 'Its eye is open', lastHit: 'One more hit and you’re out', hit: 'Hit',
     lost: 'Shut down', waits: 'The OVERSEER waits in the Old Town', retry: 'Ride up to the red light when you’re ready to try again', shield: 'Shield torn off', noShields: 'No shields left',
     zofia: ['That was company property.', 'Recalculating. Adding fire.', 'Courier, please. Think of the paperwork.'],
@@ -205,10 +206,10 @@ export const en = {
     /** Позывной новичка: слово и слово, вместе не длиннее 16 знаков. Дальше это просто имя, оно не переводится. */
     nick: [['Neon', 'Rainy', 'Midnight', 'Turbo', 'Rusty', 'Velvet', 'Lucky', 'Silent'], ['Paws', 'Whisker', 'Tail', 'Pierogi', 'Meow', 'Claw', 'Kitten', 'Mruczek']],
   },
-  photo: { filters: ['Clean', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyber eye'], moods: { smirk: 'Smirk', angry: 'Fierce', happy: 'Happy', shock: 'Shocked' }, sign: 'Neo-Kraków, CE-86' },
+  photo: { filters: ['Clean', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyber eye'], moods: { smirk: 'Smirk', angry: 'Fierce', happy: 'Happy', shock: 'Shocked' }, sign: 'Rudy CE-86, Neo-Kraków' },
   sync: { live: 'Progress is shared between your devices', closed: 'Progress stays on this device' },
 
-  dj, story, ending,
+  dj, story, ending, says,
 } as const;
 
 type Same<T> = T extends string ? string : T extends (...a: infer A) => string ? (...a: A) => string : { readonly [K in keyof T]: Same<T[K]> };

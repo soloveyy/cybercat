@@ -3,7 +3,7 @@ import { clamp, damp } from '../core/util';
 import type { Game } from './ctx';
 
 export type Cargo = 'plain' | 'soup' | 'glass' | 'bomb' | 'fuel';
-/** Цвет и доплата. Названия, советы и что внутри — в T.cargo. */
+/** Цвет и доплата. Названия и что внутри — в T.cargo, а как везти, говорит сам клиент: T.says.clients. */
 export const CARGO: Record<Cargo, { color: string; pay: number }> = {
   plain: { color: '#00e5ff', pay: 1 },
   soup: { color: '#ffb23e', pay: 1.35 },
@@ -26,7 +26,6 @@ export class CargoWatch {
   private a = 0;
   private hold = 0;
   private tickT = 0;
-  private seen = new Set<Cargo>();
   constructor(private g: Game) {}
 
   get kind(): Cargo {
@@ -38,12 +37,8 @@ export class CargoWatch {
     this.a = 0;
     this.px = this.g.car.vel.x;
     this.pz = this.g.car.vel.z;
-    const k = T.cargo[this.kind];
-    if (k.tip) {
-      this.g.hud.pop(k.label, 'mid', this.kind === 'bomb' ? 'red' : 'orange');
-      if (!this.seen.has(this.kind)) this.g.hud.hint(k.tip);
-      this.seen.add(this.kind);
-    }
+    const { label } = T.cargo[this.kind];
+    if (label) this.g.hud.pop(label, 'mid', this.kind === 'bomb' ? 'red' : 'orange');
   }
   hurt(k: number) {
     const o = this.g.orders;

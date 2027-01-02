@@ -1,6 +1,6 @@
 @import '@fontsource-variable/tektur/wght.css';
-/* Одна буква поверх Tektur: знак котокоина. Толщина описана точно как у Tektur, иначе браузер примет это за другой шрифт и бросит Tektur. */
-@font-face { font-family: 'Tektur Variable'; src: url('./fonts/coin.ttf') format('truetype'); font-style: normal; font-weight: 400 900; unicode-range: U+E000; }
+/* Две буквы поверх Tektur: знак котокоина и обычная «д» вместо болгарской, похожей на g. Толщина описана точно как у Tektur, иначе браузер примет это за другой шрифт и бросит Tektur. */
+@font-face { font-family: 'Tektur Variable'; src: url('./fonts/letters.ttf') format('truetype'); font-style: normal; font-weight: 400 900; unicode-range: U+434, U+E000; }
 
 :root {
   --ink: #0b0e13; --ember: #ff6b1a; --orange: #ff9347; --cyan: #00e5ff; --magenta: #ff3fe9; --paper: #ffe9d6; --dim: #a99b90;
@@ -99,6 +99,17 @@ kbd { font: 600 13px 'Tektur Variable', sans-serif; padding: 3px 8px; border: 1p
 #film p { display: flex; gap: 8px; pointer-events: auto; }
 #film button { margin: 0; padding: 8px 14px 9px; font-size: 15px; font-weight: 600; background: rgba(11, 14, 19, 0.7); color: var(--paper); clip-path: none; }
 #film button:hover { background: rgba(255, 233, 214, 0.26); transform: none; }
+/* Запись ролика: вместо кнопок только отметка, что она идёт. */
+#film em { display: none; position: absolute; left: 50%; bottom: 3vh; transform: translateX(-50%); font-style: normal; font-weight: 700; text-shadow: 0 1px 8px #000; }
+#film em::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 9px; border-radius: 50%; background: #ff2d3f; animation: beat 0.5s infinite alternate; }
+#film.rec { border-width: 0; }
+#film.rec > :not(em) { display: none; }
+#film.rec em { display: block; }
+#reel { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 16px; background: rgba(11, 14, 19, 0.94); }
+#reel h2 { font-size: clamp(20px, 3.4vh, 32px); }
+#reel video { max-width: 88vw; height: 68vh; aspect-ratio: 9 / 16; background: #000; }
+#reel .row { margin: 0; justify-content: center; }
+#reel .row button { padding: 12px 24px 13px; font-size: 17px; }
 #photo { position: fixed; inset: 0; pointer-events: none; }
 #photo .deck { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: min(900px, 94vw); display: grid; grid-template-columns: 1fr auto; gap: 12px 26px; align-items: center; padding: 18px 22px; background: var(--glass); clip-path: var(--cut); border-top: 5px solid var(--cyan); pointer-events: auto; }
 #photo > p { position: absolute; top: calc(22px + env(safe-area-inset-top)); left: 26px; font-size: 15px; text-shadow: 0 1px 8px #000; }
@@ -252,10 +263,19 @@ button.ghost:focus-visible { background: var(--cyan); color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; margin: 24px 0 26px; }
 .row button { margin: 0; }
 #menu .sheet, #over .sheet { width: min(484px, 100%); }
+/* Браузер держит звук до первого нажатия: кнопка видна, только пока тихо. */
+#unmute { position: absolute; top: max(20px, env(safe-area-inset-top)); right: max(22px, env(safe-area-inset-right)); margin: 0; display: flex; align-items: flex-end; gap: 3px; padding: 11px 18px 12px 15px; font-size: 16px; background: var(--glass); color: var(--cyan); }
+#unmute:hover { background: var(--cyan); color: var(--ink); }
+#unmute i { width: 4px; height: 17px; background: currentColor; transform-origin: bottom; animation: bars 0.9s ease-in-out infinite alternate; }
+#unmute i:nth-child(2) { animation-delay: -0.5s; } #unmute i:nth-child(3) { animation-delay: -0.2s; }
+#unmute span { margin-left: 8px; line-height: 1.1; }
+@keyframes bars { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { #unmute i { animation: none; } }
 .links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: -8px 0 24px; }
-.links button { margin: 0; padding: 8px 0; font-size: 16px; font-weight: 600; background: none; clip-path: none; color: var(--paper); border-bottom: 2px solid rgba(255, 147, 71, 0.6); }
-.links button:hover { background: none; color: var(--orange); transform: none; }
-.links button:focus-visible { background: none; color: var(--cyan); border-color: var(--cyan); }
+.links button, .links a { margin: 0; padding: 8px 0; font-size: 16px; font-weight: 600; background: none; clip-path: none; color: var(--paper); border-bottom: 2px solid rgba(255, 147, 71, 0.6); }
+.links a { text-decoration: none; line-height: 1.2; }
+.links button:hover, .links a:hover { background: none; color: var(--orange); transform: none; }
+.links button:focus-visible, .links a:focus-visible { background: none; color: var(--cyan); border-color: var(--cyan); }
 #menu .row button.ghost, #over .row button.ghost { padding: 17px 18px 18px; font-size: 16px; }
 #menu #start, #over #again { padding-left: 24px; padding-right: 24px; }
 
@@ -348,6 +368,7 @@ button.cat small { font-size: 12.5px; line-height: 1.3; color: #c9bbaf; }
 #best { margin-top: 14px; color: var(--dim); font-size: 15px; }
 #sync { margin-top: 4px; color: var(--dim); font-size: 13px; }
 #sync:empty { display: none; }
+#double { background: var(--cyan); font-size: 18px; padding: 12px 24px 13px; margin-bottom: 0; }
 #stats { display: grid; gap: 10px; margin-bottom: 26px; font-size: 17px; }
 #stats div { display: flex; justify-content: space-between; border-bottom: 1px dashed rgba(255, 233, 214, 0.25); padding-bottom: 8px; }
 #stats dd { font-weight: 700; color: var(--orange); }
@@ -436,7 +457,7 @@ body.touch #lesson { bottom: calc(var(--b) + 118px); }
   body.touch #hint { bottom: auto; top: 128px; left: auto; right: var(--r); transform: none; width: 236px; max-width: none; text-align: left; font-size: 12.5px; padding: 6px 10px 7px; border-left: 3px solid var(--ember); }
   body.touch #lesson { bottom: auto; top: 128px; left: auto; right: var(--r); transform: none; width: 236px; max-width: none; padding: 9px 11px 10px; clip-path: none; } body.touch #lesson p { margin-top: 7px; } body.touch #lesson b { font-size: 14.5px; line-height: 1.22; }
   #daily .sheet { gap: 8px 32px; } #daily-cond { margin-top: 8px; font-size: 16px; } #daily-foe { margin-top: 2px; font-size: 14px; } #daily label { font-size: 12px; } #daily input { margin-top: 3px; padding: 6px 10px 7px; font-size: 16px; } #daily-board { margin-top: 8px; } #daily-board li { padding: 4px 8px 5px 4px; font-size: 14.5px; grid-template-columns: 24px 1fr auto; } #daily-board i { font-size: 12.5px; } #daily-note { margin-top: 8px; font-size: 12px; }
-  .links { margin: -4px 0 10px; gap: 2px 18px; } .links button { font-size: 14px; padding: 6px 0; }
+  .links { margin: -4px 0 10px; gap: 2px 18px; } .links button, .links a { font-size: 14px; padding: 6px 0; }
   #tags div { font-size: 12px; padding: 3px 7px 4px; }
   #touch button { width: 78px; height: 74px; font-size: 13px; } #touch svg { width: 25px; height: 25px; }
   #pad-drift { right: calc(var(--r) + 86px); } #touch #pad-hack { right: calc(var(--r) + 172px); }
@@ -469,7 +490,7 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
   body.touch #dj { top: 82px; width: 178px; font-size: 11px; line-height: 1.2; padding: 4px 7px 5px; } #dj b { font-size: 10px; }
   body.touch #hint { top: 82px; width: 178px; font-size: 11px; line-height: 1.2; padding: 4px 7px 5px; }
   body.touch #lesson { top: 68px; width: 178px; padding: 6px 8px 7px; } body.touch #lesson p { margin-top: 5px; } body.touch #lesson b { font-size: 12px; line-height: 1.18; } #lesson-pips i { height: 3px; }
-  .links button { font-size: 13px; padding: 4px 0; border-width: 1px; }
+  .links button, .links a { font-size: 13px; padding: 4px 0; border-width: 1px; }
   #touch { --b: 10px; } #touch button { width: 64px; height: 56px; font-size: 11px; gap: 1px; border-top-width: 3px; background: rgba(11, 14, 19, 0.42); } #touch svg { width: 21px; height: 21px; }
   #pad-drift { right: calc(var(--r) + 70px); } #touch #pad-hack { right: calc(var(--r) + 140px); } #touch #pad-brake, #touch #pad-eye { bottom: calc(var(--b) + 62px); height: 46px; } #touch #pad-eye { right: calc(var(--r) + 70px); }
   #touch nav { top: 5px; } #touch nav button { width: 40px; height: 34px; } #touch nav button:first-child { right: 40px; }
@@ -494,7 +515,7 @@ body.touch #vision:not(.act):not(.low) { visibility: hidden; }
   #hint, body.touch #hint { top: 194px; width: auto; border-left: 3px solid var(--ember); bottom: auto; left: 130px; right: 14px; transform: none; max-width: none; font-size: 12.5px; line-height: 1.25; padding: 5px 9px 6px; text-align: left; }
   body.touch #lesson { bottom: auto; top: 194px; left: 130px; right: 14px; width: auto; max-width: none; transform: none; padding: 9px 11px 10px; clip-path: none; } body.touch #lesson p { margin-top: 7px; } body.touch #lesson b { font-size: 14px; line-height: 1.22; } body[data-lesson='1'] #lesson { left: 14px !important; } body[data-lesson] #pop { top: 272px; }
   #daily { background: rgba(11, 14, 19, 0.84); } #daily .sheet { grid-template-columns: 1fr; gap: 14px; } #daily-cond { margin-top: 12px; font-size: 17px; } #daily-foe { font-size: 15px; } #daily .row { margin-bottom: 6px; } #daily input { font-size: 17px; padding: 8px 10px 9px; } #daily-board { margin-top: 10px; } #daily-board li { font-size: 16px; padding: 6px 8px 7px 4px; }
-  .links { margin: -4px 0 12px; } .links button { font-size: 15px; }
+  .links { margin: -4px 0 12px; } .links button, .links a { font-size: 15px; }
   #pop { top: 252px; left: 124px; right: 8px; } #pop .big { font-size: 19px; } #pop .mid { font-size: 14px; } #pop .small { font-size: 12px; } #pop div:nth-last-child(n + 3) { display: none; }
   #tags div { font-size: 12.5px; padding: 3px 7px 4px; }
   .speed b, body.touch .speed b { font-size: 46px; }

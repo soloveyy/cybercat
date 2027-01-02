@@ -5,19 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0B0E13" />
     <title>CYBERCAT: Direct Delivery, No Middlemen</title>
-    <meta name="description" content="An orange cyber cat delivers parcels on a neon scooter through night-time Neo-Kraków. Drift, jump off roofs, outsmart corporate drones and purr to your clients. Free 3D game, plays right in the browser on a computer or a phone." />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="CYBERCAT" />
-    <meta property="og:title" content="CYBERCAT: Direct Delivery, No Middlemen" />
-    <meta property="og:description" content="An orange cyber cat delivers parcels on a neon scooter through night-time Neo-Kraków. Drift, jump off roofs, outsmart corporate drones and purr to your clients. Free 3D game, plays right in the browser on a computer or a phone." />
-    <meta property="og:url" content="https://main.d3w2sfmd0lochi.amplifyapp.com/" />
-    <meta property="og:image" content="https://main.d3w2sfmd0lochi.amplifyapp.com/og.jpg" />
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The orange cyber cat on a glowing scooter in a neon street" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. An orange cyber cat rides a neon maxi scooter through night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
+    <meta name="description" content="Rudy, an orange cyber cat, delivers parcels on a neon scooter through night-time Neo-Kraków. Drift, jump off roofs, outsmart corporate drones and purr to your clients. Free 3D game, plays right in the browser on a computer or a phone." />
+    <meta name="claude:search" content="CYBERCAT is a 3D arcade delivery game in the browser. Rudy, an orange cyber cat, rides a neon maxi scooter through night-time Neo-Kraków, picks up parcels and brings them to clients before the shift clock runs out. Drift, boost, do air tricks, hack corporate drones, race gangs, adopt strays and take photos. Works with a keyboard or with touch controls on a phone. Similar in spirit to Crazy Taxi with a cyberpunk look." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF6B1A' d='M4 3l7 6h10l7-6v15a12 11 0 0 1-24 0z'/%3E%3Ccircle cx='11' cy='17' r='2.2' fill='%230B0E13'/%3E%3Ccircle cx='21' cy='17' r='2.2' fill='%230B0E13'/%3E%3C/svg%3E" />
     <!-- Язык известен ещё до загрузки игры: тот же выбор, что в game/save.ts, чтобы заставка была сразу на нём. -->
     <script>try{var l=(JSON.parse(localStorage.getItem('cybercat.save')||'{}')||{}).lang}catch(e){}l=l||(navigator.language||'').slice(0,2).toLowerCase();document.documentElement.lang=l=='pl'||l=='uk'?l:'en'</script>
@@ -78,12 +67,13 @@
     </div>
 
     <main id="menu" class="screen">
+      <button id="unmute" hidden><i></i><i></i><i></i><span data-t="music"></span></button>
       <div class="sheet">
-        <p class="stamp">BEZPOSREDNIK · CE-86</p>
+        <p class="stamp">RUDY CE-86 · BEZPOSREDNIK</p>
         <h1>CYBER<br />CAT</h1>
         <p class="lead" data-t="lead"></p>
         <div class="row"><button id="start" data-t="start"></button><button id="to-daily" class="ghost" data-t="daily"></button><button id="to-garage" class="ghost" data-t="garage"></button></div>
-        <div class="links"><button id="race-ghost" data-t="ghost" hidden></button><button id="learn" data-t="learn"></button><button id="to-settings" data-t="settings"></button><claude-share hidden><button data-t="share"></button></claude-share></div>
+        <div class="links"><button id="race-ghost" data-t="ghost" hidden></button><button id="learn" data-t="learn"></button><button id="to-settings" data-t="settings"></button><a id="to-rudy" href="./rudy.html" data-t="more" data-site></a><claude-share hidden data-site><button data-t="share"></button></claude-share></div>
         <dl class="keys">
           <div><dt><kbd>WASD</kbd></dt><dd data-t="keyRide"></dd></div>
           <div><dt><kbd>Shift</kbd></dt><dd data-t="keyBoost"></dd></div>
@@ -92,7 +82,7 @@
           <div><dt><kbd>R</kbd></dt><dd data-t="keyNight"></dd></div>
           <div><dt><kbd>Q</kbd></dt><dd data-t="keyPurr"></dd></div>
           <div><dt><kbd>F</kbd></dt><dd data-t="keyRace"></dd></div>
-          <div><dt><kbd>V</kbd></dt><dd data-t="keyPhoto"></dd></div>
+          <div data-site><dt><kbd>V</kbd></dt><dd data-t="keyPhoto"></dd></div>
           <div><dt><kbd>C</kbd></dt><dd data-t="keyBack"></dd></div>
           <div><dt><kbd>T</kbd></dt><dd data-t="keyRadio"></dd></div>
           <div><dt><kbd>M</kbd></dt><dd data-t="keySound"></dd></div>
@@ -145,15 +135,19 @@
         <div class="opt"><h3 id="set-gfx-cap"><span data-t="gfx"></span> <small id="set-gfx-now"></small></h3><div class="chips" id="set-gfx" role="group" aria-labelledby="set-gfx-cap"></div></div>
         <div class="opt"><h3 id="set-sound-cap" data-t="sound"></h3><div class="chips" id="set-sound" role="group" aria-labelledby="set-sound-cap"></div></div>
         <div class="opt"><h3 id="set-radio-cap" data-t="radio"></h3><div class="chips" id="set-radio" role="group" aria-labelledby="set-radio-cap"></div></div>
+        <!--site-->
         <div class="opt"><h3 id="set-talk-cap"><span data-t="talk"></span> <small data-t="talkWhat"></small></h3><div class="chips" id="set-talk" role="group" aria-labelledby="set-talk-cap"></div></div>
+        <!--/site-->
         <button id="settings-back" data-t="back"></button>
       </div>
+      <!--site-->
       <div class="sheet" id="set-adult" role="alertdialog" aria-labelledby="set-adult-cap" aria-describedby="set-adult-text" hidden>
         <p class="stamp" data-t="talk"></p>
         <h2 id="set-adult-cap" data-t="adult"></h2>
         <p class="lead" id="set-adult-text" data-t="adultText"></p>
         <div class="row"><button id="adult-no" data-t="adultNo"></button><button id="adult-yes" class="ghost" data-t="adultYes"></button></div>
       </div>
+      <!--/site-->
     </div>
 
     <div id="over" class="screen" hidden>
@@ -161,6 +155,7 @@
         <p class="stamp" id="rank-cap"></p>
         <h2 id="rank"></h2>
         <dl id="stats"></dl>
+        <button id="double" data-t="double" data-portal></button>
         <div class="row"><button id="again"></button><button id="highlights" class="ghost" data-t="highlights"></button><button id="over-daily" class="ghost"></button><button id="over-garage" class="ghost" data-t="garage"></button></div>
       </div>
     </div>
@@ -171,7 +166,8 @@
       <div id="end-card" hidden><p class="stamp">CYBERCAT</p><h2 id="end-title"></h2><p id="end-note"></p><button id="end-go" data-t="keepRiding"></button></div>
     </div>
 
-    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><button data-key="Enter"><kbd>Enter</kbd> <span data-t="filmNext"></span></button><button data-key="KeyV"><kbd>V</kbd> <span data-t="filmPhoto"></span></button><button data-key="Escape"><kbd>Esc</kbd> <span data-t="back"></span></button></p></div>
+    <div id="film" hidden><span id="film-n"></span><strong id="film-title"></strong><p><button data-key="Enter"><kbd>Enter</kbd> <span data-t="filmNext"></span></button><button data-key="KeyV"><kbd>V</kbd> <span data-t="filmPhoto"></span></button><button id="film-save" data-key="KeyR" hidden><kbd>R</kbd> <span data-t="filmSave"></span></button><button data-key="Escape"><kbd>Esc</kbd> <span data-t="back"></span></button></p><em data-t="rec"></em></div>
+    <div id="reel" role="dialog" aria-labelledby="reel-title" hidden><h2 id="reel-title" data-t="reelTitle"></h2><video id="reel-video" loop playsinline></video><div class="row"><button id="reel-share" data-t="reelShare"></button><button id="reel-save" data-t="reelSave"></button><button id="reel-close" class="ghost" data-t="close"></button></div></div>
 
     <div id="photo" hidden>
       <div class="deck">

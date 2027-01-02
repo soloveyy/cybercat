@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GRID, PITCH, col } from '../config';
 import { type Dict, T, coins } from '../i18n';
 import { clamp, rng, wrapAngle } from '../core/util';
+import { ON_ROAD } from '../core/voice';
 import type { Fur } from '../player/cat';
 import { glowMaterial } from '../render/glsl';
 import { type Bike, Bikes } from './bikes';
@@ -147,6 +148,7 @@ export class Rivals extends Bikes {
     orders.guide = this.guide();
     hud.pop(this.gang.name, 'mid', 'cyan');
     hud.hint(T.race.brief(T.race.taunts[this.gang.id], coins(this.gang.prize)));
+    this.g.sound.voice.say(this.gang.id, T.race.taunts[this.gang.id], 1.5, ON_ROAD);
     sound.play('ui');
   }
   private guide(): Stop {
@@ -302,6 +304,7 @@ export class Rivals extends Bikes {
       this.gang = gang;
       hud.pop(T.race.want(gang.name), 'mid', 'red');
       hud.hint(T.race.ram);
+      sound.voice.bark(gang.id, T.says.gangs[gang.id].want);
       sound.play('honk', 1);
       return;
     }

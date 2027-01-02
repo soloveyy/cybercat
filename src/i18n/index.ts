@@ -22,7 +22,7 @@ let whole = digits('en'), tenth = digits('en', 1), cent = digits('en', 2);
 export const num = (n: number) => whole.format(Math.round(n));
 /** Дробь с одним или двумя знаками: 1.5 или 1,5. */
 export const dec = (n: number, d: 1 | 2 = 1) => (d === 1 ? tenth : cent).format(n);
-/** Знак котокоина: монета с кошачьими ушами. Своя буква в шрифте, её рисует scripts/coin.mjs. */
+/** Знак котокоина: монета с кошачьими ушами. Своя буква в шрифте, её рисует scripts/letters.mjs. */
 export const COIN = '\ue000';
 /** Деньги. Знак одинаковый на всех языках, а вслух, для чтения с экрана, сумму называет T.unit.coins. */
 export const coins = (n: number) => `${num(n)}\u00a0${COIN}`;
@@ -33,7 +33,7 @@ export const diff = (n: number) => `${n < 0 ? '−' : '+'}${coins(Math.abs(n))}`
 export const secs = (n: number) => T.unit.s(dec(n));
 
 /** Буквы, которых нет в латинице: по ним браузер понимает, какие файлы шрифта нужны холстам ещё до первого кадра. */
-export const GLYPHS = `AżĄІіЇїЄєҐґ’${COIN}`;
+export const GLYPHS = `AдżĄІіЇїЄєҐґ’${COIN}`;
 
 /** Включить язык: словарь, числа и всё, что стоит прямо в index.html. */
 export function speak(l: Lang) {

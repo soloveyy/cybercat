@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0E13" />
+    <title>Twelve Tails. Rudy’s attic</title>
+    <meta name="description" content="A cosy attic for twelve stray cats of Neo-Kraków. Send them on deliveries, furnish their home and see what they bring back tomorrow." />
+    <link rel="icon" href="./stickers/icon.png" />
+  </head>
+  <body>
+    <div id="stage"></div>
+    <header class="top" id="roof">
+      <div class="brand"><a class="back" href="./rudy.html" data-w="home">Back</a><h1 data-w="head"></h1><b id="money"></b><p id="tally"></p></div>
+      <div class="tools"><div class="chips" id="langs" role="group" data-wa="language"></div><div class="chips"><button id="mute" data-w="sound"></button></div></div>
+    </header>
+    <p id="note" role="status"></p>
+    <div id="knock" hidden><p data-w="knock"></p><button id="let" data-w="open"></button></div>
+    <nav id="floor">
+      <div id="tools"><button id="bowls"></button><button id="shop" data-w="shop"></button><button id="wall" data-w="wall"></button></div>
+      <div id="roster"></div>
+    </nav>
+    <section id="panel" hidden><header><h2 id="what"></h2><button id="shut" data-wa="close">✕</button></header><div id="inside"></div></section>
+    <section id="recap" hidden><div class="sheet"><h2 data-w="absent"></h2><ul id="news"></ul><p id="total"></p><button id="fine" data-w="great"></button></div></section>
+    <p id="wait" role="status">RUDY CE-86</p>
+    <script type="module" src="/src/tails/main.ts"></script>
+  </body>
+</html>

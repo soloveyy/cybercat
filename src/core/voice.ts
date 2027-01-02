@@ -35,6 +35,10 @@ export class Voice {
   get busy() {
     return !!this.now?.live;
   }
+  /** Говорит персонаж: охрана и банды его не перебивают. */
+  get cast() {
+    return this.busy && !this.now!.dj;
+  }
   /**
    * patience — сколько секунд ждать загрузки: опоздавшая запись не играет, чтобы не говорить невпопад.
    * loud — громкость: на ходу голос перекрывает мотор и ветер, в разговоре вокруг тихо.
@@ -60,6 +64,14 @@ export class Voice {
   /** Загрузить заранее то, что скоро понадобится. */
   prepare(who: string, texts: string[]) {
     for (const t of texts) void this.rig()?.samples.load(voiceFile(who, t));
+  }
+  /** Не понадобилось: освободить память. */
+  forget(who: string, texts: string[]) {
+    for (const t of texts) this.rig()?.samples.drop(voiceFile(who, t));
+  }
+  /** Крикнуть в эфир, если его не занял персонаж. */
+  bark(who: string, text: string) {
+    if (!this.cast) this.say(who, text, 1.2, ON_ROAD);
   }
   /** Замолчать. С аргументом 'dj' или 'cast' — только если говорит он. */
   stop(who?: 'dj' | 'cast') {

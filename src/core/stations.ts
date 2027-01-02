@@ -5,7 +5,7 @@ export interface Synth {
 }
 export type StationId = 'old' | 'huta' | 'kazimierz' | 'podgorze' | 'boss';
 export interface Station {
-  id: StationId;
+  id: StationId | 'midnight';
   name: string;
   freq: string;
   bpm: number;
@@ -14,7 +14,7 @@ export interface Station {
   /** Один шестнадцатый шаг: i — шаг в такте, bar — номер такта, S — длина шага, heat — накал погони 0–1. */
   play(s: Synth, i: number, bar: number, t: number, S: number, heat: number): void;
 }
-const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+export const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 /** Мелодия строкой: ноты MIDI через пробел, точка — пауза. */
 const line = (...bars: string[]) => bars.map((b) => b.split(' ').map((n) => (n === '.' ? 0 : Number(n))));
 

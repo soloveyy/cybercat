@@ -22,6 +22,7 @@ export class Pipeline {
   private frames = 0;
   private light = false;
   private tick = 0;
+  private fixed: [number, number] | null = null;
   /** Разрешение уже на нижнем пределе, а кадры всё равно долгие. */
   onSlow: () => void = () => {};
 
@@ -106,15 +107,30 @@ export class Pipeline {
     this.resize();
   }
 
+  /** Кадр заданного размера вместо размера окна: на экране он стоит по центру. Нужен для записи ролика. */
+  get frame() {
+    return this.fixed;
+  }
+  set frame(f: [number, number] | null) {
+    this.fixed = f;
+    this.acc = this.frames = 0;
+    this.resize();
+  }
   resize() {
-    const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight);
+    const f = this.fixed, w = f ? f[0] : Math.max(2, innerWidth), h = f ? f[1] : Math.max(2, innerHeight), ratio = f ? 1 : this.ratio, css = this.renderer.domElement.style;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(this.ratio);
+    if (f) {
+      const k = Math.min(innerWidth / w, innerHeight / h);
+      css.width = `${w * k}px`;
+      css.height = `${h * k}px`;
+    }
+    css.margin = f ? 'auto' : '';
+    this.composer.setPixelRatio(ratio);
     this.composer.setSize(w, h);
-    const k = this.ratio * (this.light ? 0.34 : 0.5);
+    const k = ratio * (this.light ? 0.34 : 0.5);
     this.reflection.setSize(w * k, h * k);
     this.lens.uniforms.uAspect.value = w / h;
   }
@@ -141,7 +157,7 @@ export class Pipeline {
 
   /** Держим плавность: если кадры долгие, понижаем разрешение, если есть запас — возвращаем. */
   adapt(dt: number) {
-    if (dt > 0.2 || document.hidden) return;
+    if (dt > 0.2 || document.hidden || this.fixed) return;
     this.acc += dt;
     if (++this.frames < 50) return;
     const avg = this.acc / this.frames;

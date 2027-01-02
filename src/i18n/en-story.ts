@@ -1,6 +1,6 @@
 /**
- * Радио и сюжет по-английски. Эти фразы ещё и записаны голосами: запись ищется по английскому тексту
- * (core/voice-id.ts), поэтому после правки её надо сделать заново: npm run voices.
+ * Радио и сюжет по-английски. Эти фразы ещё и записаны голосами: запись ищется по самому тексту
+ * (core/voice-id.ts), поэтому после правки её надо сделать заново: npm run voices. То же в pl-story.ts и uk-story.ts.
  */
 
 /** DJ Midnight ведёт все четыре станции. Реплики короткие: их читают на ходу. */
@@ -14,7 +14,7 @@ export const dj = {
   drift: ['Hear those tyres? That’s art. Wet art.', 'That corner had paint on it. Had.', 'Sideways is also a direction, people.'],
   near: ['Three taxis just filed the same complaint. Nice riding.', 'Between two cars there is always room for one cat.'],
   fall: ['Ouch. We heard that in the studio.', 'Eight lives left. I’m counting.', 'The scooter is fine. The dignity is under inspection.'],
-  late: ['A client just called me about their soup. Hurry up, orange.', 'Somebody’s dinner is late. This next one is for them.'],
+  late: ['A client just called me about their soup. Hurry up, Rudy.', 'Somebody’s dinner is late. This next one is for them.'],
   cold: ['A moment of silence for that order.', 'Cold pierogi. The saddest thing I’ve reported all week.'],
   fast: ['Delivered before the kettle boiled. KRAKORP needs four hours for that.', 'That was fast. I haven’t even finished the jingle.'],
   purr: ['Reports of loud purring. The client is crying, in a good way.', 'Half engine, half cat. Works every time.'],
@@ -22,7 +22,7 @@ export const dj = {
   clear: ['Sky is clear. Breathe out.', 'And the drones have lost a cat. Again.'],
   bikes: ['Black motorbikes on the street. Corporate plates. Take the alleys.', 'Security is out on two wheels. They hate stairs and cats.'],
   busted: ['They got the cat. Fined and released, like all of us.', 'Caught. The fine goes to their Christmas party.'],
-  boss: ['Something huge is jamming us. Ride, cat, r—', 'Midnight to orange: it is the size of a tram. Look up.'],
+  boss: ['Something huge is jamming us. Ride, cat, r—', 'Midnight to Rudy: it is the size of a tram. Look up.'],
   win: ['It’s down. IT’S DOWN. I need a new microphone.'],
   race: ['And the courier takes it! No cup, sorry. We sold the cup.', 'First place goes to the one with whiskers.'],
   last: ['Last place. Still faster than corporate delivery.'],

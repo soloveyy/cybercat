@@ -11,9 +11,15 @@ const TAPES: Partial<Record<SoundName, number>> = { meow: 0.28, purr: 0.2, hiss:
 const LOOP = 2.4, ROLL = 0.1;
 /** Громкость музыки: сама по себе и под голосом. */
 const MUSIC = 0.34, UNDER = 0.1;
+/** Во сколько раз музыка громче на странице радио: там она главная. */
+const HALL = 2.3;
+/** И в меню: мотора там не слышно, зато и разбудить никого не надо. */
+const LOUNGE = 1.5;
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private out!: DynamicsCompressorNode;
+  private copy: MediaStreamAudioDestinationNode | null = null;
   private music!: GainNode;
   private noise!: AudioBuffer;
   private eng!: { a: OscillatorNode; b: OscillatorNode; w: OscillatorNode; g: GainNode; wg: GainNode; f: BiquadFilterNode };
@@ -24,17 +30,26 @@ export class Sound {
   private step = 0;
   private next = 0;
   private off = false;
+  private held = false;
+  /** Страница радио: музыка впереди и с эхом зала, мотор еле слышен. Включать до start(). */
+  studio = false;
+  /** Открыто меню: музыка звучит в полную силу, а не глухо, как из-за двери. */
+  private lounge = false;
+  private get room() {
+    return this.studio ? HALL : this.lounge ? LOUNGE : 1;
+  }
+  private ear: AnalyserNode | null = null;
   private samples: Samples | null = null;
   private tapes = new Map<SoundName, AudioBuffer>();
   readonly voice = new Voice(
     () => (this.ctx && this.samples && !this.off ? { ctx: this.ctx, samples: this.samples, out: this.master } : null),
-    (on) => this.ctx && this.music.gain.setTargetAtTime(on ? UNDER : MUSIC, this.ctx.currentTime, on ? 0.08 : 0.35),
+    (on) => this.ctx && this.music.gain.setTargetAtTime((on ? UNDER : MUSIC) * this.room, this.ctx.currentTime, on ? 0.08 : 0.35),
   );
 
   start() {
-    if (this.ctx) return void this.ctx.resume();
+    if (this.ctx) return void (this.held || this.ctx.resume());
     const c = (this.ctx = new AudioContext());
-    const comp = c.createDynamicsCompressor();
+    const comp = (this.out = c.createDynamicsCompressor());
     comp.threshold.value = -14;
     comp.connect(c.destination);
     this.master = c.createGain();
@@ -44,11 +59,12 @@ export class Sound {
     this.duck.type = 'lowpass';
     this.duck.frequency.value = 900;
     this.music = c.createGain();
-    this.music.gain.value = MUSIC;
+    this.music.gain.value = MUSIC * this.room;
     this.music.connect(this.duck).connect(this.master);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    if (this.studio) this.hall(c);
 
     const osc = (type: OscillatorType, to: AudioNode) => {
       const o = c.createOscillator();
@@ -83,8 +99,47 @@ export class Sound {
     this.samples = new Samples(c);
     for (const k of Object.keys(TAPES) as SoundName[]) void this.samples.load(`fx/${k}.mp3`).then((b) => b && this.tapes.set(k, b));
   }
+  /** Зал: затухающий шум вместо записи настоящего помещения. Заодно отсюда берём уровни для индикатора. */
+  private hall(c: AudioContext) {
+    const n = Math.round(c.sampleRate * 2.6), b = c.createBuffer(2, n, c.sampleRate), room = c.createConvolver(), wet = c.createGain(), cut = c.createBiquadFilter();
+    for (const k of [0, 1]) {
+      const d = b.getChannelData(k);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2;
+    }
+    room.buffer = b;
+    wet.gain.value = 0.34;
+    // Бас в эхе превращается в гул.
+    cut.type = 'highpass';
+    cut.frequency.value = 320;
+    this.music.connect(cut).connect(room).connect(wet).connect(this.duck);
+    this.ear = c.createAnalyser();
+    this.ear.fftSize = 512;
+    this.ear.smoothingTimeConstant = 0.78;
+    this.duck.connect(this.ear);
+  }
+  /** Громкость музыки по частотам, 0–255. Пока звука нет — нули. */
+  levels(out: Uint8Array<ArrayBuffer>) {
+    if (this.ear && !this.off) this.ear.getByteFrequencyData(out);
+    else out.fill(0);
+  }
+  /** Копия всего звука для записи ролика. */
+  get stream() {
+    if (!this.ctx) return null;
+    if (!this.copy) this.out.connect((this.copy = this.ctx.createMediaStreamDestination()));
+    return this.copy.stream;
+  }
   wake() {
-    if (this.ctx && this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
+    if (this.ctx && this.ctx.state !== 'running' && !document.hidden && !this.held) void this.ctx.resume();
+  }
+  /** Вкладку свернули: маленькие игры замолкают целиком. */
+  sleep() {
+    if (this.ctx?.state === 'running') void this.ctx.suspend();
+  }
+  /** Идёт реклама портала: молчим, даже если вкладку свернули и развернули. */
+  hold(on: boolean) {
+    this.held = on;
+    if (on) this.sleep();
+    else this.wake();
   }
   get muted() {
     return this.off;
@@ -95,22 +150,26 @@ export class Sound {
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
   }
 
-  update(s: { speed: number; throttle: number; boost: boolean; slip: number; drift: boolean; active: boolean }) {
+  update(s: { speed: number; throttle: number; boost: boolean; slip: number; drift: boolean; active: boolean; lounge?: boolean }) {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     const t = c.currentTime, k = clamp(s.speed / 47), set = (p: AudioParam, v: number, q = 0.05) => p.setTargetAtTime(v, t, q);
+    if (!!s.lounge !== this.lounge) {
+      this.lounge = !!s.lounge;
+      if (!this.voice.busy) set(this.music.gain, MUSIC * this.room, 0.3);
+    }
     // Вариатор: обороты зависят и от газа, и от скорости.
     const rpm = 46 + k * 118 + s.throttle * 16 + (s.boost ? 34 : 0);
     set(this.eng.a.frequency, rpm);
     set(this.eng.b.frequency, rpm * 0.502);
     set(this.eng.w.frequency, 210 + s.speed * 27 + (s.boost ? 260 : 0), 0.08);
     set(this.eng.f.frequency, 240 + k * 1500 + s.throttle * 420);
-    set(this.eng.g.gain, s.active ? 0.05 + s.throttle * 0.045 + (s.boost ? 0.05 : 0) : 0.012);
+    set(this.eng.g.gain, this.studio ? 0.006 : s.active ? 0.05 + s.throttle * 0.045 + (s.boost ? 0.05 : 0) : 0.012);
     set(this.eng.wg.gain, s.active ? 0.004 + k * 0.015 : 0);
     set(this.skid.gain, s.drift ? clamp(Math.abs(s.slip) * 0.5, 0, 0.13) : 0);
     set(this.wind.gain, k * k * 0.16);
     set(this.windF.frequency, 500 + k * 1300);
-    set(this.duck.frequency, s.active ? (s.boost ? 14000 : 7500) : 800, 0.25);
+    set(this.duck.frequency, this.studio || s.lounge ? 15000 : s.active ? (s.boost ? 14000 : 7500) : 800, 0.25);
     this.sequence(t);
   }
 
@@ -156,8 +215,8 @@ export class Sound {
   heat = 0;
   private bar = 0;
   /** Переключает станцию: шорох настройки, и новая музыка с первого такта. null — тишина. */
-  tune(id: StationId | null) {
-    const s = id ? STATIONS[id] : null;
+  tune(id: StationId | Station | null) {
+    const s = typeof id === 'string' ? STATIONS[id] : id;
     if (s === this.station) return;
     this.station = s;
     const t = this.now();
@@ -171,11 +230,19 @@ export class Sound {
     tone: (type, f0, f1, t, a, peak, d, cut = 0) => this.tone(type, f0, f1, t, a, peak, d, this.music, cut),
     hiss: (t, peak, d, type, freq) => this.hiss(t, peak, d, type, freq, this.music),
   };
-  private sequence(now: number) {
+  /** Расписать музыку наперёд. Свёрнутую вкладку браузер будит раз в секунду, там запас нужен больше. */
+  pump(far: number) {
+    const t = this.now();
+    if (t >= 0) this.sequence(t, far);
+  }
+  get clock() {
+    return this.ctx?.currentTime ?? 0;
+  }
+  private sequence(now: number, far = 0.16) {
     const s = this.station;
     if (!s) return;
     if (this.next < now - 0.5) this.next = now + 0.05;
-    while (this.next < now + 0.16) {
+    while (this.next < now + far) {
       const S = 60 / (s.bpm * (1 + this.heat * 0.16)) / 4, i = this.step % 16;
       s.play(this.synth, i, this.bar, this.next + (i % 2 ? (s.swing ?? 0) * S : 0), S, this.heat);
       if (i === 15) this.bar++;
@@ -184,8 +251,31 @@ export class Sound {
     }
   }
 
+  /** Браузер уже разрешил звук. */
+  get awake() {
+    return this.ctx?.state === 'running';
+  }
   private now() {
     return this.ctx && this.ctx.state === 'running' ? this.ctx.currentTime : -1;
+  }
+  /** Крик с улицы: звучит с той стороны, где стоит человек, и микрофон ведущего не занимает. Опоздавший крик не играет. */
+  shout(file: string, pan: number, loud: number) {
+    const { ctx, samples } = this, late = performance.now() + 500;
+    if (this.now() < 0 || !ctx || !samples || this.off) return;
+    void samples.load(file).then((b) => {
+      samples.drop(file);
+      if (!b || this.off || performance.now() > late) return;
+      const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
+      s.buffer = b;
+      g.gain.value = loud;
+      p.pan.value = pan;
+      s.connect(g).connect(p).connect(this.master);
+      s.start();
+    });
+  }
+  /** Загрузить заранее: кричат сразу, ждать файл некогда. */
+  ready(file: string) {
+    void this.samples?.load(file);
   }
   /** Записанный эффект. Высота чуть гуляет, чтобы подряд не звучало одно и то же. */
   private tape(b: AudioBuffer, t: number, v: number) {

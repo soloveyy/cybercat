@@ -1,0 +1,12 @@
+/* Обычные страницы кота: прокручиваются, в отличие от игры на весь экран. */
+@import '../style.css';
+@import './back.css';
+html, body { height: auto; min-height: 100%; overflow: auto; }
+body { touch-action: auto; padding: max(28px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left)); }
+.page { max-width: 1080px; margin: 0 auto; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 34px; }
+.page h1 { font-size: clamp(38px, 8vw, 76px); line-height: 0.96; color: var(--orange); font-weight: 900; text-wrap: balance; margin: 0 0 16px; }
+.page .lead { font-size: 18px; line-height: 1.45; max-width: 56ch; margin: 0 0 28px; }
+/* Страница сама тёмная: тёмной кнопки на ней не видно. */
+.back { background: rgba(255, 233, 214, 0.13); }
+.back:hover, .back:focus-visible { background: var(--orange); }

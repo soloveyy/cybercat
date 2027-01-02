@@ -1,3 +1,4 @@
+import { PORTAL } from '../portal';
 import type { Input } from './input';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -167,7 +168,8 @@ export class Touch {
   }
   /** Во весь экран и горизонтально, если браузер умеет. Вызывать только по касанию. */
   immerse() {
-    if (!this.on || document.fullscreenElement) return;
+    // На портале весь экран включает сам портал.
+    if (!this.on || PORTAL || document.fullscreenElement) return;
     const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
     document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => o?.lock?.('landscape')).catch(() => {});
   }

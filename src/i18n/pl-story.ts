@@ -1,6 +1,6 @@
 import type { Dict } from './en';
 
-/** Радио и сюжет по-польски. Голос остаётся английским, это подписи к нему. */
+/** Радио и сюжет по-польски. Фразы озвучены: после правки npm run voices -- pl. */
 export const dj: Dict['dj'] = {
   start: ['Tu Midnight. Neon na dachach, kot na drodze. Do roboty.', 'Dobry wieczór, nocna zmiano. Pomarańczowy skuter znów wyjechał.', 'Tu Midnight. Muzyka głośniej, paczki z dala od kałuż.'],
   old: ['Hejnał FM. Trębacz urywa w pół nuty. Siedemset lat i nikt tego nie naprawił.', 'Stare Miasto na fali. Uważaj na taksówki, bo one na ciebie nie.'],
@@ -11,7 +11,7 @@ export const dj: Dict['dj'] = {
   drift: ['Słyszycie te opony? To jest sztuka. Mokra sztuka.', 'Na tym zakręcie był lakier. Był.', 'Bokiem to też kierunek, moi drodzy.'],
   near: ['Trzy taksówki złożyły właśnie tę samą skargę. Ładna jazda.', 'Między dwoma autami zawsze zmieści się jeden kot.'],
   fall: ['Auć. Słychać było aż w studiu.', 'Zostało osiem żyć. Liczę.', 'Skuter cały. Godność w przeglądzie.'],
-  late: ['Właśnie dzwonił do mnie klient w sprawie zupy. Pospiesz się, rudy.', 'Czyjaś kolacja się spóźnia. Następny kawałek jest dla nich.'],
+  late: ['Właśnie dzwonił do mnie klient w sprawie zupy. Pospiesz się, Rudy.', 'Czyjaś kolacja się spóźnia. Następny kawałek jest dla nich.'],
   cold: ['Minuta ciszy dla tego zamówienia.', 'Zimne pierogi. Najsmutniejsza wiadomość tygodnia.'],
   fast: ['Dostarczone, zanim zagotował się czajnik. KRAKORP potrzebuje na to czterech godzin.', 'Szybko poszło. Nie skończyłem jeszcze dżingla.'],
   purr: ['Dochodzą nas słuchy o głośnym mruczeniu. Klient płacze, ale ze szczęścia.', 'Pół silnik, pół kot. Działa za każdym razem.'],
@@ -19,7 +19,7 @@ export const dj: Dict['dj'] = {
   clear: ['Niebo czyste. Można odetchnąć.', 'I drony zgubiły kota. Znowu.'],
   bikes: ['Czarne motocykle na ulicach. Firmowe tablice. Uciekaj w zaułki.', 'Ochrona wyjechała na dwóch kołach. Nie znosi schodów i kotów.'],
   busted: ['Mają kota. Mandat i do domu, jak każdy z nas.', 'Złapany. Mandat pójdzie na ich firmową Wigilię.'],
-  boss: ['Coś ogromnego nas zagłusza. Jedź, kocie, je…', 'Midnight do rudego: to jest wielkie jak tramwaj. Patrz w górę.'],
+  boss: ['Coś ogromnego nas zagłusza. Jedź, kocie, je…', 'Midnight do Rudego: to jest wielkie jak tramwaj. Patrz w górę.'],
   win: ['Spadło. SPADŁO! Potrzebuję nowego mikrofonu.'],
   race: ['I kurier wygrywa! Pucharu nie będzie, przepraszam. Sprzedaliśmy puchar.', 'Pierwsze miejsce dla zawodnika z wąsami.'],
   last: ['Ostatnie miejsce. I tak szybciej niż dostawa z korporacji.'],

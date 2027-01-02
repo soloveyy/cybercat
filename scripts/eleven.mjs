@@ -15,8 +15,8 @@ const md5 = (s) => createHash('md5').update(s).digest('hex');
 const CACHE = at('.voice/'), BOOK = CACHE + 'spent.jsonl';
 mkdirSync(CACHE, { recursive: true });
 
-/** Потолок на всё: пробы, записи, эффекты и проверку. Дальше него скрипт не пойдёт. */
-export const LIMIT = 6000;
+/** Потолок на всё: пробы, записи, эффекты и проверку. Дальше него скрипт не пойдёт. 6000 на английский с эффектами, ещё 6000 на польский и украинский. Потом 18000 на улицу, клиентов и уроки, а следом хозяин игры снял ограничение: месяца тарифа хватает с запасом. */
+export const LIMIT = 40000;
 /** Журнал читается с диска каждый раз: голоса и эффекты могут записываться одновременно. */
 const book = () => (existsSync(BOOK) ? readFileSync(BOOK, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 export const spent = () => book().reduce((n, r) => n + r.cost, 0);
@@ -81,7 +81,7 @@ const EDGE = 'silenceremove=start_periods=1:start_threshold=-50dB';
 export const TRIM = `${EDGE},areverse,${EDGE},areverse`, HEAD = EDGE;
 /** Обрабатывает запись и выравнивает громкость. loudnorm на коротких звуках врёт, поэтому обычное усиление. */
 export async function master(from, to, { chain, mean = -18, peak = -1, rate = '96k', channels = '1' }) {
-  const wav = `${CACHE}tmp-${md5(to)}`, graph = chain.includes('[') ? ['-filter_complex', chain, '-map', '[out]'] : ['-af', chain];
+  const wav = `${CACHE}tmp-${md5(to)}`, graph = chain.includes('[') ? ['-filter_complex', chain, '-map', chain.endsWith('[tel]') ? '[tel]' : '[out]'] : ['-af', chain];
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, ...graph, '-ar', '44100', wav + '-a.wav']);
   const { stderr } = await run('ffmpeg', ['-hide_banner', '-i', wav + '-a.wav', '-af', 'volumedetect', '-f', 'null', '-']);
   const db = (k) => Number(stderr.match(new RegExp(k + '_volume: (-?[\\d.]+) dB'))?.[1] ?? quit('Нет звука в ' + from));

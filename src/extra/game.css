@@ -1,0 +1,9 @@
+/* Общее для маленьких игр на весь экран. */
+@import '../style.css';
+@import './back.css';
+.home { color: var(--orange); font-weight: 800; font-size: 20px; text-decoration: none; }
+.home:hover, .home:focus-visible { color: var(--cyan); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; }
+.top .tools { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+#wait { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; background: var(--ink); color: var(--orange); font-size: clamp(30px, 7vw, 64px); font-weight: 900; transition: opacity 0.5s; }
+#wait.off { opacity: 0; pointer-events: none; }

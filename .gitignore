@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-*
 .DS_Store
 *.log
 .env*
@@ -9,3 +10,7 @@ dist
 # пробы и кэш записей ElevenLabs
 .voice
 voice-try
+# снятые ролики и голоса для них
+/clips/
+# планы публикаций и тексты заявок
+/marketing/

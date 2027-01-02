@@ -10,6 +10,7 @@ import type { Game } from './game/ctx';
 import { CargoWatch } from './game/cargo';
 import { Crew } from './game/crew';
 import { Daily } from './game/daily';
+import { Clients } from './game/clients';
 import { Doorstep } from './game/doorstep';
 import { Drones } from './game/drones';
 import { Ending } from './game/ending';
@@ -43,7 +44,11 @@ import { Vehicle } from './player/vehicle';
 import { ChaseCamera } from './render/chase';
 import { Particles, Trail } from './render/fx';
 import { shared } from './render/glsl';
+import { deliver, share, shareable, stamped } from './core/deliver';
+import { ON_ROAD } from './core/voice';
+import { PORTAL, openPortal } from './portal';
 import { Pipeline } from './render/pipeline';
+import { Reel } from './render/reel';
 import { City } from './world/city';
 import { type ZoneId, zoneOf } from './world/district';
 import { Landmarks } from './world/landmarks';
@@ -62,6 +67,7 @@ const SHIFT = 60;
 
 async function boot() {
   speak(save.lang);
+  const opening = openPortal();
   await Promise.all([800, 700, 600].map((w) => document.fonts.load(`${w} 40px "Tektur Variable"`, GLYPHS)));
   const art = async (n: string) => cutout(await loadImage(`./img/${n}.webp`));
   const [wink, ride, happy, pack] = await Promise.all(['wink', 'ride', 'happy', 'pack'].map(art));
@@ -96,6 +102,8 @@ async function boot() {
 
   const input = new Input(), sound = new Sound(), hud = new Hud(city.map), chase = new ChaseCamera(camera, city.map, (x, y, z) => traffic.covers(x, y, z) || trams.covers(x, y, z));
   await hud.load();
+
+  const portal = await opening, hush = { off: () => sound.hold(true), on: () => sound.hold(false) };
 
   let mode: Mode = 'free';
   let state: State = 'menu', time = 0, clock = SHIFT, cash = 0, shown = 0, hit = 0, boostK = 0, lastTick = 0;
@@ -212,7 +220,10 @@ async function boot() {
     strays.seat();
     garage.apply();
   };
-  const daily = new Daily(), radio = new Radio(G);
+  const daily = new Daily(), radio = new Radio(G), clients = new Clients(G), plot = G.orders.decorate;
+  // Сюжет заменяет одно из предложений, и только потом клиенты готовят голос.
+  G.orders.decorate = (o) => (plot(o), clients.expect(o));
+  doorstep.onSay = (o, m) => clients.say(o, m);
   // Улица живёт: ругань, трамваи, баржи, аварии.
   const talk = new StreetTalk(G), jams = new Jams(G), trials = new Trials(G);
   trials.onEnd = (t, medal, value, better, prizes) => {
@@ -272,17 +283,19 @@ async function boot() {
     hud.pop(`${secs(t)}${rec ? `, ${T.newBest}` : ''}${prize ? ` · +${coins(prize)}` : ''}`, 'mid', 'cyan');
     hud.face(place < 3 ? 'happy' : 'worried', 2.5);
     if (place === 1) happyT = 2.4;
-    if (place === 1 || place > 3) radio.on(place === 1 ? 'race' : 'last');
+    sound.voice.say(gang.id, T.says.gangs[gang.id][place === 1 ? 'lost' : 'won'], 1.5, ON_ROAD);
+    if (place === 1 || place > 3) radio.on(place === 1 ? 'race' : 'last', true);
     if (place < 3) replay.mark('race', () => (place === 1 ? T.race.beat(gang.name) : T.race.finish), place === 1 ? 150 : 60);
   };
 
-  guards.onStart = () => radio.on('bikes');
+  guards.onStart = () => radio.on('bikes', true);
   guards.onEnd = (how, fine) => {
     if (how === 'busted') {
       hud.pop(T.guards.busted, 'big', 'red');
       hud.pop(T.guards.fine(coins(fine)), 'mid', 'orange');
       replay.mark('busted', () => T.guards.busted, 60);
-      return radio.on('busted');
+      sound.voice.say('guard', T.says.guard.busted, 1.5, ON_ROAD);
+      return radio.on('busted', true);
     }
     const pay = how === 'down' ? 120 : 60;
     cash += pay;
@@ -292,7 +305,8 @@ async function boot() {
     hud.face('wink', 2);
     sound.play('gate');
     replay.mark('escape', () => (how === 'down' ? T.guards.wiped : T.guards.alleys), 110);
-    radio.on('clear');
+    if (how !== 'down') sound.voice.bark('guard', T.says.guard.lost);
+    radio.on('clear', true);
   };
 
   finale.onStart = () => {
@@ -471,6 +485,7 @@ async function boot() {
     if (s === 'menu' || s === 'garage') syncLook();
     orders.group.visible = s !== 'replay' && s !== 'photo';
     $('hud').classList.toggle('on', s === 'play');
+    portal.playing(s === 'play' || s === 'talk');
     (document.activeElement as HTMLElement | null)?.blur();
   };
   const bestText = () => {
@@ -540,6 +555,9 @@ async function boot() {
     show('over');
     sound.play('fail');
     const sum = Math.round(cash), rec = sum > save.best;
+    worked = true;
+    if (PORTAL) ($('double').hidden = !sum), ($('double').textContent = T.page.double);
+    if (rec && sum) portal.cheer();
     if (rec) save.best = sum;
     save.bank += sum;
     const lead = ghost.delta;
@@ -573,17 +591,38 @@ async function boot() {
   };
   syncLook = () => sync.look();
   void sync.start();
-  $('start').onclick = () => startShift();
-  $('again').onclick = () => (mode === 'daily' ? openDaily(true) : startShift());
-  $('race-ghost').onclick = () => startShift('ghost');
+  /** Новая смена после прошлой: между ними портал может показать рекламу. Перед самой первой её нет. */
+  let worked = false;
+  const nextShift = async (m: Mode = 'free', teach?: boolean) => {
+    if (portal.busy) return;
+    if (worked) await portal.pause(hush);
+    worked = false;
+    startShift(m, teach);
+  };
+  /** Заработок смены ещё раз: награда за рекламу, один раз за смену. */
+  const double = async () => {
+    const sum = Math.round(cash);
+    if (portal.busy || $('double').hidden) return;
+    if (!(await portal.reward(hush))) return void ($('double').textContent = T.over.noAd);
+    $('double').hidden = true;
+    save.bank += sum;
+    persist();
+    sound.play('deliver');
+    $('stats').querySelector('.sum dd')!.textContent = coins(sum * 2);
+    bestText();
+  };
+  if (PORTAL) $('double').onclick = double;
+  $('start').onclick = () => nextShift();
+  $('again').onclick = () => (mode === 'daily' ? openDaily(true) : nextShift());
+  $('race-ghost').onclick = () => nextShift('ghost');
   /** Экран заезда дня; go — сразу ехать ещё раз против нового соперника. */
   const openDaily = (go = false) => {
-    if (go && !daily.stale) return startShift('daily');
+    if (go && !daily.stale) return void nextShift('daily');
     daily.open();
     show('daily');
   };
   $('to-daily').onclick = $('over-daily').onclick = () => openDaily();
-  $('daily-go').onclick = () => startShift('daily');
+  $('daily-go').onclick = () => nextShift('daily');
   $('daily-back').onclick = () => (bestText(), show('menu'));
   const openGarage = () => ((garage.stock = strays.off = crew.off = false), crew.apply(), garage.render(), garage.open(), show('garage'));
   for (const b of document.querySelectorAll<HTMLElement>('#g-tabs button')) b.onclick = () => (sound.play('ui'), garage.open(b.dataset.tab));
@@ -591,8 +630,9 @@ async function boot() {
   $('garage-back').onclick = () => (bestText(), show('menu'));
   $('resume').onclick = () => (sound.start(), touch.immerse(), show('play'));
   $('quit').onclick = quit;
-  $('learn').onclick = () => startShift('free', true);
+  $('learn').onclick = () => nextShift('free', true);
   const openPhoto = () => {
+    if (PORTAL) return;
     photoFrom = state === 'replay' ? 'replay' : 'play';
     show('photo');
     photo.open();
@@ -609,7 +649,45 @@ async function boot() {
     $('film-n').textContent = n > 1 ? T.over.clipOf(i, n) : T.over.clip;
     trail.reset(car.pos);
   };
+  // Ролик из повтора: момент играет ещё раз в вертикальном кадре, а потом его можно сохранить или отправить.
+  const reel = new Reel(pipe, () => sound.stream);
+  // Портал держит игру в чужой рамке: файлы оттуда сохраняются не везде, поэтому фото и ролики там убраны.
+  const reels = Reel.can && !PORTAL;
+  $('film-save').hidden = !reels;
+  if (PORTAL) $('to-photo').hidden = document.querySelector<HTMLElement>('#film [data-key=KeyV]')!.hidden = true;
+  let ready: File | null = null;
+  const shootReel = async () => {
+    replay.again();
+    replay.tall = true;
+    trail.reset(car.pos);
+    $('film').classList.add('rec');
+    const b = await reel.start($('film-title').textContent!, T.photo.sign);
+    replay.tall = false;
+    $('film').classList.remove('rec');
+    if (!b || state !== 'replay') return;
+    ready = new File([b], stamped(reel.ext), { type: b.type });
+    $('reel-share').hidden = !shareable(ready);
+    const v = $<HTMLVideoElement>('reel-video');
+    v.src = URL.createObjectURL(b);
+    $('reel').hidden = false;
+    void v.play().catch(() => {});
+  };
+  const closeReel = () => {
+    const v = $<HTMLVideoElement>('reel-video');
+    $('reel').hidden = true;
+    ready = null;
+    if (!v.src) return;
+    v.pause();
+    URL.revokeObjectURL(v.src);
+    v.removeAttribute('src');
+    v.load();
+  };
+  $('reel-save').onclick = () => ready && void deliver(ready.name, ready);
+  $('reel-share').onclick = () => ready && void share(ready);
+  $('reel-close').onclick = () => (closeReel(), replay.again(), trail.reset(car.pos));
   const endReplay = () => {
+    reel.abort();
+    closeReel();
     replay.stop();
     trail.reset(car.pos);
     show('over');
@@ -620,6 +698,7 @@ async function boot() {
   const upright = matchMedia('(orientation: portrait) and (max-width: 600px)');
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state === 'play') show('pause');
+    if (document.hidden) reel.abort();
     if (state === 'talk') sound.voice.hold(document.hidden);
   });
   $('tall').onclick = () => document.body.classList.add('tall');
@@ -633,9 +712,10 @@ async function boot() {
     show('settings');
   };
   /** Назад: сначала закрывается вопрос про возраст, потом сам экран. */
-  const closeSettings = () => ($('set-adult').hidden ? show(settingsFrom) : adult(false));
+  const closeSettings = () => (PORTAL || $('set-adult').hidden ? show(settingsFrom) : adult(false));
   /** Вопрос перед матом вместо списка настроек. */
   const adult = (ask: boolean) => {
+    if (PORTAL) return;
     const was = !$('set-adult').hidden;
     $('set-adult').hidden = !ask;
     $('set-list').hidden = ask;
@@ -667,6 +747,7 @@ async function boot() {
     save.lang = l;
     persist();
     speak(l);
+    sound.voice.stop(); // недосказанное было на прежнем языке
     for (const m of [hud, lesson, radio, photo]) m.relabel();
     talk.hush();
     sync.draw();
@@ -679,15 +760,25 @@ async function boot() {
     choice('gfx', (v) => T.set.gfx[v], (v) => ((save.gfx = v), persist(), applyGfx())),
     choice('sound', (v) => T.set.sound[v], (v) => ((save.sound = v), persist(), applySound())),
     choice('radio', radioName, (v) => ((save.radio = v), persist(), applySettings())),
-    choice('talk', (v) => T.set.talk[v], (v) => (v === 'raw' && save.talk !== 'raw' ? adult(true) : setTalk(v))),
+    ...(PORTAL ? [] : [choice('talk', (v) => T.set.talk[v], (v) => (v === 'raw' && save.talk !== 'raw' ? adult(true) : setTalk(v)))]),
   ];
   const applySettings = () => rows.forEach((f) => f());
   const applyPad = () => ((touch.pads = save.pad === 'buttons'), lesson.relabel(), applySettings());
-  const applySound = () => ((sound.muted = save.sound === 'off'), applySettings());
+  /** Портал выключил звук своей кнопкой: она главнее настройки в игре. */
+  let gag = false;
+  /** Музыка в меню. Браузер разрешает звук только после первого касания, поэтому пробуем сразу и ещё раз на каждом нажатии, пока не заиграет. */
+  const WAKE = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+  const wake = () => {
+    sound.start();
+    if (sound.awake) for (const n of WAKE) removeEventListener(n, wake, true);
+  };
+  /** Тихо не по воле игрока: показываем в меню кнопку, иначе тишину примут за поломку. */
+  const offerMusic = () => ($('unmute').hidden = sound.awake || save.sound === 'off' || save.radio === 'off');
+  for (const n of WAKE) addEventListener(n, wake, true);
+  const applySound = () => ((sound.muted = save.sound === 'off' || gag), applySettings());
   $('to-settings').onclick = $('pause-settings').onclick = openSettings;
   $('settings-back').onclick = closeSettings;
-  $('adult-no').onclick = () => adult(false);
-  $('adult-yes').onclick = () => setTalk('raw');
+  if (!PORTAL) $('adult-no').onclick = () => adult(false), $('adult-yes').onclick = () => setTalk('raw');
 
   /** Графика: сама, полная или лёгкая. */
   const applyGfx = (slow = false) => {
@@ -700,6 +791,7 @@ async function boot() {
   pipe.onSlow = () => save.gfx === 'auto' && pipe.quality === 'high' && applyGfx(true);
   applyGfx();
   applySound();
+  portal.quiet((on) => ((gag = on), applySound()));
   applyPad();
   touch.onChange = () => applyGfx();
 
@@ -744,7 +836,7 @@ async function boot() {
     pickup(o: Offer) {
       sound.play('pickup');
       hud.pop(T.order.board, 'big', 'magenta');
-      hud.hint(T.order.follow);
+      clients.pickup(o);
       hud.face('angry', 1.5);
       if (!lesson.on) G.addTime(5);
       // Со второго заказа корпорация замечает курьера.
@@ -768,8 +860,10 @@ async function boot() {
       hud.pop(r.mood === 'calm' ? T.order.saved(sum) : T.order.tip(sum, coins(r.tip)), 'mid', 'cyan');
       if (r.mood === 'calm') replay.mark('purr', () => T.order.clipPurr, 85);
       // После сюжетного заказа сразу начнётся разговор, ведущий уступает.
-      if (r.offer.story === undefined) r.mood === 'calm' ? radio.on('purr') : r.ratio > 0.5 && radio.on('fast');
-      hud.hint(orders.done === 1 ? T.tips.drift : '');
+      if (r.offer.story === undefined) r.mood === 'calm' ? radio.on('purr', true) : r.ratio > 0.5 && radio.on('fast', true);
+      // Слова клиента ещё на экране, стирать их незачем.
+      if (orders.done === 1) hud.hint(T.tips.drift);
+      else if (r.offer.story !== undefined) hud.hint('');
       hud.face('happy', 2.6);
       happyT = 2.4;
       fx.burst(50, car.pos.x, car.pos.y + 1.2, car.pos.z, 6, [0.4, 4, 5], 0.06);
@@ -781,18 +875,22 @@ async function boot() {
     late(o: Offer) {
       sound.play('grump');
       hud.pop(T.hud.late, 'mid', 'red');
-      radio.on('late');
-      hud.hint(o.story === undefined ? T.order.canSave : T.order.hurry);
+      if (o.story === undefined) clients.say(o, 'late');
+      else hud.hint(T.order.hurry);
+      radio.on('late', true);
       hud.face('worried', 1.6);
     },
-    fail() {
+    fail(o: Offer) {
       sound.play('fail');
       hud.pop(T.order.cold, 'big', 'red');
-      radio.on('cold');
+      clients.say(o, 'cold');
+      radio.on('cold', true);
       hud.face('worried', 2);
     },
   };
 
+  /** Повтор занят записью ролика или показывает готовый. */
+  const held = () => reel.phase !== 'off' || !$('reel').hidden;
   function step(real: number) {
     // Первые мгновения падения идут в замедлении.
     const dt = state === 'photo' ? 0 : state === 'replay' ? real * replay.rate : state === 'play' && finale.on ? real * finale.rate * (tumble.active && tumble.t < 0.35 ? 0.3 : 1) : tumble.active && !halted() ? real * (tumble.t < 0.35 ? 0.3 : 1) : real;
@@ -808,15 +906,18 @@ async function boot() {
       else if (state === 'settings') closeSettings();
       else if (state === 'garage' || state === 'daily') bestText(), show('menu');
       else if (state === 'photo') photo.onClose();
-      else if (state === 'replay') endReplay();
+      else if (state === 'replay') $('reel').hidden ? endReplay() : $('reel-close').click();
     } else if (input.hit('KeyV')) {
-      if (state === 'play' || state === 'replay') openPhoto();
+      if (state === 'play' || (state === 'replay' && !held())) openPhoto();
       else if (state === 'photo') photo.onClose();
     }
-    if ((input.hit('Enter') || input.hit('Space')) && (state === 'menu' || state === 'over') && !(document.activeElement instanceof HTMLButtonElement)) startShift(state === 'over' && mode === 'daily' ? 'daily' : 'free');
+    if ((input.hit('Enter') || input.hit('Space')) && (state === 'menu' || state === 'over') && !(document.activeElement instanceof HTMLButtonElement)) void nextShift(state === 'over' && mode === 'daily' ? 'daily' : 'free');
     const play = state === 'play', paused = halted(), still = paused || state === 'talk' || state === 'photo', frozen = still || state === 'replay';
     if (state === 'talk') orders.updateParcel(dt, car.pos);
-    if (state === 'replay' && ((!replay.update(dt) || input.hit('Enter') || input.hit('Space')) && !replay.next())) endReplay();
+    if (state === 'replay' && !held() && input.hit('KeyR') && reels) void shootReel();
+    // Пока пишем ролик, момент не пропустить; на заставке и у готового ролика повтор ждёт.
+    if (state === 'replay' && reel.phase === 'roll') replay.update(dt) || reel.card();
+    else if (state === 'replay' && !held() && (!replay.update(dt) || input.hit('Enter') || input.hit('Space')) && !replay.next()) endReplay();
     story.update(real, time);
     weather.see = vision.k;
     if (!frozen) weather.update(dt, play);
@@ -983,8 +1084,9 @@ async function boot() {
     lu.uNight.value = play || paused || (state === 'photo' && photoFrom === 'play') ? vision.k : 0;
     lu.uScan.value = vision.scan;
 
-    radio.update(real, zone, finale.on ? 0.8 : Math.max(guards.active ? 0.7 : 0, drones.chasing ? 0.5 + drones.heat * 0.12 : 0, rivals.active || trials.active ? 0.55 : 0, play && clock < 10 ? 0.5 : 0), finale.on, play);
-    sound.update({ speed: car.speed, throttle: play ? input.throttle : 0, boost: car.boosting, slip: car.slip, drift: car.drifting, active: play || state === 'replay' });
+    const lounge = state === 'menu' || state === 'garage' || state === 'daily' || (state === 'settings' && !paused);
+    radio.update(real, zone, finale.on ? 0.8 : Math.max(guards.active ? 0.7 : 0, drones.chasing ? 0.5 + drones.heat * 0.12 : 0, rivals.active || trials.active ? 0.55 : 0, play && clock < 10 ? 0.5 : 0), finale.on, play, lounge);
+    sound.update({ speed: car.speed, throttle: play ? input.throttle : 0, boost: car.boosting, slip: car.slip, drift: car.drifting, active: play || state === 'replay', lounge });
     if (play) talk.update(dt);
     if (play) hud.update(dt, time, { clock, cash: shown, speed: car.speed, boost: car.boost, boosting: car.boosting, pos: car.pos, heading: car.heading, cam: camera, cars: traffic.cars }, orders);
     if (state === 'play') replay.record(dt, Object.assign(now, { speed: car.speed, steer: car.steer, boost: boostK, grounded: car.grounded, drifting: car.drifting, braking: car.braking, fallen: tumble.active, boosting: car.boosting, mood }));
@@ -1037,17 +1139,24 @@ async function boot() {
   const loop = (now: number) => {
     const raw = (now - last) / 1000;
     last = now;
+    // Под рекламой портала город не рисуем.
+    if (portal.busy) return;
     step(clamp(raw, 0, 0.05));
     pipe.render(raw);
+    reel.frame(raw);
     pipe.adapt(raw);
   };
   step(0.016);
   pipe.render(0.016);
   pipe.renderer.setAnimationLoop(loop);
+  portal.loaded();
   $('load').classList.add('off');
+  // Если браузер уже доверяет сайту, музыка заиграет без нажатия.
+  if (!sound.muted) wake();
+  setInterval(offerMusic, 400);
 
   if (import.meta.env.DEV) {
-    Object.assign(window, { game: { G, sync, trials, trams, barges, jams, talk, crew, guards, radio, finale, ending, lesson, daily, district: () => zone, vision, doorstep, touch, people, strays, ghost, replay, photo, story, tricks, weather, rivals, save, garage, openGarage, cargo, drones, phys, props, tumble, car, orders, traffic, input, pipe, camera, city, step, startShift, get state() { return state; }, get clock() { return clock; }, set clock(x: number) { clock = x; } } });
+    Object.assign(window, { game: { G, sync, trials, trams, barges, jams, talk, crew, guards, radio, finale, ending, lesson, daily, district: () => zone, vision, doorstep, touch, people, strays, ghost, replay, photo, story, tricks, weather, rivals, save, garage, openGarage, cargo, drones, phys, props, tumble, car, orders, traffic, input, pipe, camera, city, step, startShift, reel, get state() { return state; }, get clock() { return clock; }, set clock(x: number) { clock = x; } } });
   }
 }
 const PITCH_START = 132;

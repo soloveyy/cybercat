@@ -1,15 +1,14 @@
 import { clamp } from '../core/util';
 import { ON_ROAD, type Take } from '../core/voice';
-import { type Dict, T, coins } from '../i18n';
-import { en } from '../i18n/en';
+import { T, coins } from '../i18n';
 import { type Chapter, type Effect, type Phrase, STORY } from './chapters';
 import type { Game } from './ctx';
 import type { Hero, Offer } from './orders';
 import { drawPortrait } from './portraits';
 import { persist, save } from './save';
 
-/** Фраза по-английски: по ней ищется запись голоса. */
-const aloud = (who: Hero, p: Phrase) => p(en.story[who] as Dict['story'][Hero]);
+/** Фраза на языке игры: по ней ищется и запись голоса. */
+const aloud = (who: Hero, p: Phrase) => p(T.story[who]);
 const call: Phrase = (s) => s.call, line = (i: number): Phrase => (s) => s.lines[i], reply = (i: number): Phrase => (s) => s.choices[i].reply;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** Сюжетные клиенты: заказ с золотым столбом света, разговор и выбор с последствиями. */
@@ -163,7 +162,7 @@ export class Story {
     this.onOpen(false);
   }
   private text() {
-    return this.phrase()(T.story[this.ch!.who]);
+    return aloud(this.ch!.who, this.phrase());
   }
   private phrase() {
     return this.phase === 'choice' ? this.lines[this.lines.length - 1] : this.lines[this.i];

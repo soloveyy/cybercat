@@ -1,0 +1,5 @@
+/* Кнопка назад, одна на все разделы: слева вверху, со стрелкой. */
+.back { display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 20px 1px 15px; background: rgba(11, 14, 19, 0.82); color: var(--orange); clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 11px 100%, 0 calc(100% - 11px)); font-weight: 800; font-size: 18px; text-decoration: none; }
+.back::before { content: ''; width: 10px; height: 10px; margin: 1px 0 0 3px; border: solid; border-width: 0 0 3px 3px; transform: rotate(45deg); transition: transform 0.15s; }
+.back:hover, .back:focus-visible { background: var(--orange); color: var(--ink); }
+.back:hover::before { transform: translateX(-3px) rotate(45deg); }

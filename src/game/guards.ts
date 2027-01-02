@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GRID, HALF_ROAD, NO_REFLECT, PITCH, PLAZA } from '../config';
 import { T, coins } from '../i18n';
 import { clamp, toAxis, wrapAngle } from '../core/util';
+import { voiceFile } from '../core/voice-id';
 import type { Fur } from '../player/cat';
 import { glowMaterial } from '../render/glsl';
 import { type Bike, Bikes } from './bikes';
@@ -105,6 +106,7 @@ export class Guards extends Bikes {
     this.more = 0;
     this.force++;
     this.g.hud.pop(T.guards.backup, 'mid', 'red');
+    this.g.sound.voice.bark('guard', T.says.guard.backup);
   }
   start() {
     this.state = 'hunt';
@@ -113,6 +115,8 @@ export class Guards extends Bikes {
     this.spawnT = this.cold = this.bust = this.more = 0;
     this.seenAt.copy(this.g.car.pos);
     this.g.hud.pop(T.guards.start, 'mid', 'red');
+    this.g.sound.voice.bark('guard', T.says.guard.start[Math.floor(Math.random() * 2)]);
+    for (const text of [T.says.guard.hit, T.says.guard.down]) this.g.sound.ready(voiceFile('guard', text));
     if (!this.told) this.g.hud.hint(T.tips.bikes), (this.told = true);
     this.onStart();
   }
@@ -232,6 +236,7 @@ export class Guards extends Bikes {
       car.wobble = 1;
       this.g.hurt(0.05);
       hud.pop(T.guards.hit, 'small', 'red');
+      if (Math.random() < 0.5) sound.shout(voiceFile('guard', T.says.guard.hit), 0, 1.5);
       sound.play('crash', 0.5);
       chase.kick(0.35);
       fx.burst(16, (car.pos.x + c.x) / 2, 0.9, (car.pos.z + c.z) / 2, 4, [6, 2.4, 0.5]);
@@ -277,6 +282,7 @@ export class Guards extends Bikes {
     this.g.earn(pay);
     this.g.style(35);
     this.g.hud.pop(T.guards.down(coins(pay)), 'mid', 'cyan');
+    this.g.sound.shout(voiceFile('guard', T.says.guard.down), 0, 1.5);
     this.g.hud.face('angry', 1.4);
     if (--this.force <= 0) this.lastDown();
   }

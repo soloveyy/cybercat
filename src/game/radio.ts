@@ -1,7 +1,7 @@
 import { STATIONS, type StationId } from '../core/stations';
 import { type Dict, T } from '../i18n';
-import { en } from '../i18n/en';
 import { damp } from '../core/util';
+import { THEME } from '../radio/music';
 import { ON_ROAD, type Take } from '../core/voice';
 import type { ZoneId } from '../world/district';
 import type { Game } from './ctx';
@@ -21,7 +21,7 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 export class Radio {
   /** Ведущий молчит: урок. */
   quiet = false;
-  private now: StationId | null = null;
+  private now: StationId | 'theme' | null = null;
   private gap = 6;
   private idle = 40;
   private lineT = 0;
@@ -61,18 +61,21 @@ export class Radio {
     $('dj-text').textContent = T.dj[this.line[0]][this.line[1]];
   }
 
-  /** Повод сказать пару слов. Ведущий не болтает без остановки, не повторяется подряд и не перебивает ни себя, ни персонажей. */
-  on(e: DjEvent) {
+  /**
+   * Повод сказать пару слов. Ведущий не болтает без остановки, не повторяется подряд и не перебивает ни себя, ни персонажей.
+   * wait — если сейчас говорит клиент или охрана, ответить сразу после них.
+   */
+  on(e: DjEvent, wait = false) {
     if (this.quiet || save.radio === 'off' || this.g.sound.muted) return;
     const loud = LOUD[e] ?? 0, { voice } = this.g.sound;
     if (this.lineT > 0 || voice.busy) {
-      if (loud === 3) this.later = { e, t: 12 };
+      if (loud === 3 || (wait && voice.cast && LOUD[this.later?.e ?? e] !== 3)) this.later = { e, t: loud === 3 ? 12 : 6 };
       return;
     }
     if (loud < 3 && this.gap > [0, 6, 14][loud]) return;
     if (Math.random() > (CHANCE[e] ?? 1)) return;
     let bag = this.used.get(e) ?? [];
-    if (!bag.length) bag = en.dj[e].map((_, i) => i).sort(() => Math.random() - 0.5);
+    if (!bag.length) bag = T.dj[e].map((_, i) => i).sort(() => Math.random() - 0.5);
     const i = bag.pop()!, text = T.dj[e][i];
     this.used.set(e, bag);
     this.gap = 24;
@@ -81,21 +84,20 @@ export class Radio {
     $('dj-text').textContent = text;
     $('dj').classList.add('on');
     this.line = [e, i];
-    // Голос записан по-английски, переводится подпись.
-    this.take = voice.say('dj', en.dj[e][i], 2.5, ON_ROAD);
+    this.take = voice.say('dj', text, 2.5, ON_ROAD);
   }
 
-  /** zone — где кот, heat — накал, boss — корпорация глушит эфир. */
-  update(dt: number, zone: ZoneId, heat: number, boss: boolean, live: boolean) {
-    const { sound } = this.g, id: StationId | null = save.radio === 'off' ? null : boss ? 'boss' : save.radio === 'auto' ? zone : save.radio;
+  /** zone — где кот, heat — накал, boss — корпорация глушит эфир, lounge — открыто меню: там заглавная тема. */
+  update(dt: number, zone: ZoneId, heat: number, boss: boolean, live: boolean, lounge: boolean) {
+    const { sound } = this.g, id = save.radio === 'off' ? null : boss ? 'boss' : save.radio !== 'auto' ? save.radio : lounge ? 'theme' : zone;
     sound.heat = damp(sound.heat, live ? heat : 0, 1.4, dt);
     if (id !== this.now) {
-      const first = this.now === null && this.was === '';
+      const first = (this.now === null && this.was === '') || this.now === 'theme';
       this.now = id;
       this.was = id ?? 'off';
-      sound.tune(id);
-      $('radio').hidden = !id;
-      if (id) {
+      sound.tune(id === 'theme' ? THEME : id);
+      $('radio').hidden = !id || id === 'theme';
+      if (id && id !== 'theme') {
         $('radio-name').textContent = STATIONS[id].name;
         $('radio-freq').textContent = STATIONS[id].freq;
         if (!first && live && id !== 'boss' && save.radio === 'auto') this.on(id);

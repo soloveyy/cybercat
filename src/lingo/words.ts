@@ -1,0 +1,86 @@
+import type { Like } from '../extra/lang';
+
+const en = {
+  title: 'Skręć w lewo! Polish on a scooter',
+  head: 'Skręć w lewo!',
+  lead: 'The client gives directions in Polish. There’s no arrow on the map, just you, Rudy and the street.',
+  lessons: ['Left, right, straight on', 'Which junction', 'Before and after', 'Which house', 'What time', 'At the door', 'A full shift'],
+  sound: 'Sound',
+  language: 'Language',
+  game: 'To the big game',
+  menu: 'All lessons',
+  next: 'Next lesson',
+  again: 'Play again',
+  hint: 'Translate',
+  left: 'Left', straight: 'Straight on', right: 'Right',
+  skipped: (n: number) => `Mistakes: ${n}`,
+  learned: 'You understood',
+  known: (n: number) => `Phrases you know: ${n}`,
+  stars: (n: number) => `${n} of 3 stars`,
+  house: (side: string, n: number) => `House ${n} on the ${side}`,
+  waiting: 'Which way?',
+  done: 'Delivered!',
+  close: 'Skip the lesson',
+  hear: 'Say it again',
+};
+const pl: Like<typeof en> = {
+  title: 'Skręć w lewo! Polski na skuterze',
+  head: 'Skręć w lewo!',
+  lead: 'Klient podaje drogę po polsku. Na mapie nie ma strzałki, jesteś tylko ty, Rudy i ulica.',
+  lessons: ['Lewo, prawo, prosto', 'Które skrzyżowanie', 'Przed i za', 'Który dom', 'Która godzina', 'Pod drzwiami', 'Cała zmiana'],
+  sound: 'Dźwięk',
+  language: 'Język',
+  game: 'Do dużej gry',
+  menu: 'Wszystkie lekcje',
+  next: 'Następna lekcja',
+  again: 'Zagraj jeszcze raz',
+  hint: 'Podpowiedź',
+  left: 'W lewo', straight: 'Prosto', right: 'W prawo',
+  skipped: (n) => `Pomyłki: ${n}`,
+  learned: 'Te zdania już rozumiesz',
+  known: (n) => `Znane zdania: ${n}`,
+  stars: (n) => `Gwiazdki: ${n} z 3`,
+  house: (side, n) => `Dom ${n}, ${side}`,
+  waiting: 'Którędy?',
+  done: 'Dostarczone!',
+  close: 'Przerwij lekcję',
+  hear: 'Powtórz',
+};
+const uk: Like<typeof en> = {
+  title: 'Skręć w lewo! Польська на скутері',
+  head: 'Skręć w lewo!',
+  lead: 'Клієнт пояснює дорогу польською. Стрілки на мапі немає, є тільки ти, Rudy і вулиця.',
+  lessons: ['Ліворуч, праворуч, прямо', 'Котре перехрестя', 'Перед і за', 'Котрий будинок', 'Котра година', 'Під дверима', 'Ціла зміна'],
+  sound: 'Звук',
+  language: 'Мова',
+  game: 'До великої гри',
+  menu: 'Усі уроки',
+  next: 'Наступний урок',
+  again: 'Зіграти ще раз',
+  hint: 'Переклад',
+  left: 'Ліворуч', straight: 'Прямо', right: 'Праворуч',
+  skipped: (n) => `Помилок: ${n}`,
+  learned: 'Ці фрази тобі вже зрозумілі',
+  known: (n) => `Знайомих фраз: ${n}`,
+  stars: (n) => `Зірок: ${n} з 3`,
+  house: (side, n) => `Будинок ${n}, ${side}`,
+  waiting: 'Куди?',
+  done: 'Доставлено!',
+  close: 'Перервати урок',
+  hear: 'Повторити',
+};
+export const WORDS = { en, pl, uk };
+/** Названия уроков по-польски видны всегда: это тоже урок. */
+export const TITLES = pl.lessons;
+/** Что клиент говорит, когда кот ошибся и когда всё верно. Тоже по-польски, с переводом. */
+export const OOPS = [
+  { pl: 'Ojej, nie tędy!', en: 'Oh no, not that way!', uk: 'Ой, не туди!' },
+  { pl: 'Halo, nie w tę stronę!', en: 'Hello, wrong way!', uk: 'Гей, не в той бік!' },
+  { pl: 'Nic nie szkodzi, jeszcze raz.', en: 'No worries, once more.', uk: 'Нічого страшного, ще раз.' },
+];
+export const YES = [
+  { pl: 'Świetnie!', en: 'Great!', uk: 'Чудово!' },
+  { pl: 'Dokładnie tak!', en: 'Exactly!', uk: 'Саме так!' },
+  { pl: 'Dziękuję bardzo!', en: 'Thank you very much!', uk: 'Дуже дякую!' },
+  { pl: 'Super, już widzę skuter!', en: 'Super, I can see the scooter!', uk: 'Супер, вже бачу скутер!' },
+];

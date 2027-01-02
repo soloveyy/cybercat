@@ -38,6 +38,8 @@ export class Replay {
   private eye = new THREE.Vector3();
   private look = new THREE.Vector3();
   private cut = -1;
+  /** Вертикальный кадр уже обычного: камера берёт шире, чтобы скутер поместился. */
+  tall = false;
 
   constructor(private g: Game, private tumble: Tumble, private rig: THREE.Object3D, private tilt: THREE.Object3D, private actors: THREE.Object3D[]) {
     this.S = BASE + tumble.poseSize + actors.length * 8 + g.traffic.poseSize;
@@ -134,6 +136,10 @@ export class Replay {
     this.pose(c, 0);
     this.yaw = this.g.car.heading;
     this.onTitle(c.title(), this.i + 1, this.order.length);
+  }
+  /** Тот же момент с начала. */
+  again() {
+    this.open();
   }
   /** Следующий момент; false — всё показано. */
   next() {
@@ -250,6 +256,7 @@ export class Replay {
     else this.look.lerp(p, 1 - Math.exp(-16 * dt));
     cam.up.set(0, 1, 0);
     cam.lookAt(this.look);
+    if (this.tall) fov = (Math.atan(Math.tan((fov * Math.PI) / 360) * 1.55) * 360) / Math.PI;
     cam.fov = fresh ? fov : damp(cam.fov, fov, 6, dt);
     cam.updateProjectionMatrix();
     this.cut = shot;

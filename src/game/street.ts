@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { clamp } from '../core/util';
+import { voiceFile } from '../core/voice-id';
 import { type Lang, lang } from '../i18n';
+import { PORTAL } from '../portal';
 import type { Game } from './ctx';
 import { type Save, save } from './save';
 
@@ -28,8 +31,8 @@ const UKRAINIAN: Talk = {
   fall: ['Ой, живий?', 'Ой лишенько, не забився?', 'На чотири лапи! Ну, майже…', 'Спокійно, у кота дев’ять життів!'],
 };
 const MILD: Record<Lang, Talk> = { en: POLISH, pl: POLISH, uk: UKRAINIAN };
-/** Настоящий мат, только польский на любом языке игры. Звучит, только если игрок сам включил его в настройках и подтвердил, что ему есть 18. */
-const RAW: Talk = {
+/** Настоящий мат, только польский на любом языке игры. Звучит, только если игрок сам включил его в настройках и подтвердил, что ему есть 18. В сборках для порталов его нет совсем. */
+const RAW: Talk = PORTAL ? POLISH : {
   walk: [
     'Kurwa mać!', 'Ja pierdolę!', 'O kurwa!', 'Noż kurwa!', 'Jak jeździsz, baranie?!', 'Pojebało cię?!', 'Spierdalaj z chodnika!', 'Patrz, kurwa, jak jedziesz!', 'Zajebię ci ten skuter!',
     'Jebany kurier!', 'Co jest, do chuja?!', 'Kurwa, moje pierogi!', 'Ja pierdolę, znowu ten kot!', 'Chodnik, kurwa, jest dla ludzi!', 'Na ulicę, kurwa!', 'Popierdoliło cię, sierściuchu?!',
@@ -43,13 +46,18 @@ const RAW: Talk = {
 export const chorus = (talk: Save['talk'], l: Lang): { lang: string; lines: Talk } => (talk === 'raw' ? { lang: 'pl', lines: RAW } : { lang: l === 'uk' ? 'uk' : 'pl', lines: MILD[l] });
 interface Bubble { el: HTMLElement; p: THREE.Vector3; t: number; x: number; y: number; side: number; fresh: boolean }
 
-/** Реплики улицы: облачко над человеком. Только текст, без озвучки. */
+/** Каждую фразу записали два разных голоса: who — «walk1» и «walk2». Мат не записан и не звучит. */
+export const TAKES = [1, 2] as const;
+interface Next { text: string; lang: string; file: string }
+
+/** Реплики улицы: крик с той стороны, где стоит человек, и облачко над ним — для тех, кто играет без звука. */
 export class StreetTalk {
   count = 0;
   onSwear: () => void = () => {};
   private list: Bubble[] = [];
   private used: Record<string, number[]> = {};
   private cool = 0;
+  private next = new Map<string, Next>();
   private v = new THREE.Vector3();
   constructor(private g: Game) {
     const box = document.getElementById('says')!;
@@ -63,27 +71,38 @@ export class StreetTalk {
   reset() {
     this.hush();
     this.count = 0;
+    for (const kind of Object.keys(POLISH) as Rude[]) this.pick(kind, false);
   }
   /** Убрать то, что уже висит на экране. */
   hush() {
     for (const b of this.list) (b.t = 0), (b.el.hidden = true);
   }
-  /** Кто-то возмутился в точке (x, y, z). */
-  say(kind: Rude, x: number, y: number, z: number) {
-    const b = this.list.find((q) => q.t <= 0);
-    if (!b || this.cool > 0) return;
-    const set = chorus(save.talk, lang), all = set.lines[kind], old = (this.used[save.talk + set.lang + kind] ??= []);
+  /** Фраза, которая прозвучит следующей: её запись уже загружена. take — забрать её и выбрать новую. */
+  private pick(kind: Rude, take = true): Next {
+    const set = chorus(save.talk, lang), key = save.talk + set.lang + kind, all = set.lines[kind], now = this.next.get(key);
+    if (now && !take) return now;
+    const old = (this.used[key] ??= []);
     let i = Math.floor(Math.random() * all.length);
     while (old.includes(i)) i = (i + 1) % all.length;
     old.push(i);
     if (old.length > all.length * 0.7) old.shift();
-    const text = all[i];
+    const n = { text: all[i], lang: set.lang, file: save.talk === 'raw' ? '' : voiceFile(kind + TAKES[Math.floor(Math.random() * TAKES.length)], all[i]) };
+    if (n.file) this.g.sound.ready(n.file);
+    this.next.set(key, n);
+    return now ?? (take ? this.pick(kind) : n);
+  }
+  /** Кто-то возмутился в точке (x, y, z). */
+  say(kind: Rude, x: number, y: number, z: number) {
+    const b = this.list.find((q) => q.t <= 0);
+    if (!b || this.cool > 0) return;
+    const { text, lang: l, file } = this.pick(kind), { car, sound } = this.g, dx = x - car.pos.x, dz = z - car.pos.z, off = dx * -Math.cos(car.heading) + dz * Math.sin(car.heading), far = Math.hypot(dx, dz);
     this.cool = 1.1;
     b.t = 2.1 + text.length * 0.03;
     b.p.set(x, y, z);
     b.fresh = true;
-    b.side = (x - this.g.car.pos.x) * -Math.cos(this.g.car.heading) + (z - this.g.car.pos.z) * Math.sin(this.g.car.heading) > 0 ? 1 : -1;
-    b.el.lang = set.lang;
+    b.side = off > 0 ? 1 : -1;
+    if (file) sound.shout(file, clamp(off / (far + 3), -0.75, 0.75), 1.7 / (1 + far / 16));
+    b.el.lang = l;
     b.el.textContent = text;
     b.el.hidden = false;
     b.el.classList.remove('go');

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0E13" />
+    <title>Radio Midnight with Rudy the Cybercat</title>
+    <meta name="description" content="Endless synthwave for the night shift: Rudy the Cybercat rides through Neo-Kraków and DJ Midnight says a word now and then." />
+    <link rel="icon" href="./stickers/icon.png" />
+  </head>
+  <body>
+    <div id="stage"></div>
+    <header class="top" id="roof"><a class="back" href="./rudy.html" data-w="home">Back</a><div class="chips" id="langs" role="group" data-wa="language"></div></header>
+    <section id="door">
+      <div class="start"><h1>Radio Midnight</h1><p data-w="lead"></p><button id="on" data-w="on"></button></div>
+    </section>
+    <section id="studio" hidden>
+      <div id="air">
+        <p id="word" role="status"></p>
+        <canvas id="bars" width="640" height="96" aria-hidden="true"></canvas>
+        <p id="station"></p>
+        <p id="title"></p>
+      </div>
+      <div id="desk">
+        <div class="chips" id="dial" role="group" data-wa="stations"></div>
+        <div class="chips"><button id="skip" data-w="skip"></button><button id="view" data-w="view"></button><button id="host" data-w="host"></button><button id="mute" data-w="sound"></button><button id="full" data-w="full"></button><button id="clean" data-w="clean"></button></div>
+      </div>
+    </section>
+    <p id="wait" role="status">RUDY CE-86</p>
+    <script type="module" src="/src/radio/main.ts"></script>
+  </body>
+</html>

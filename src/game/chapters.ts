@@ -41,5 +41,5 @@ export const STORY: Chapter[] = [
     choices: [{ flag: ['end', 'free'], fx: { cash: 600, paint: 'mirror' } }, { flag: ['end', 'corp'], fx: { cash: 1000 } }],
   },
 ];
-/** Одна фраза персонажа: показываем её на языке игрока, а запись голоса ищем по английской. */
+/** Одна фраза персонажа: и подпись, и запись голоса берутся на языке игрока. */
 export type Phrase = (s: Dict['story'][Hero]) => string;

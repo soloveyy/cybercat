@@ -1,4 +1,5 @@
 import type { Dict } from './en';
+import { says } from './pl-says';
 import { dj, ending, story } from './pl-story';
 
 /** 1 trik, 2 triki, 5 trików, 22 triki, 12 trików. */
@@ -14,9 +15,9 @@ export const pl: Dict = {
   page: {
     clock: 'Zmiana', earned: 'Zarobek', kmh: 'km/h', boost: 'Turbo', vision: 'Noktowizor', pause: 'Pauza',
     padGas: 'Gaz', padLeft: 'Skręć w lewo', padRight: 'Skręć w prawo', padBoost: 'Turbo', padDrift: 'Drift', padBrake: 'Hamuj', padBack: 'Cofaj', padNight: 'Noc', padHack: 'Hakuj',
-    turn: 'Obróć telefon bokiem', turnWhy: 'Kot potrzebuje całej drogi.', turnTall: 'Graj w pionie',
-    lead: 'Neo-Kraków po zmroku. Korporacje biorą za dostawę potrójnie. Kot przywozi prosto pod drzwi.',
-    start: 'Zacznij zmianę', daily: 'Trasa dnia', garage: 'Garaż', ghost: 'Wyścig z duchem', learn: 'Lekcja jazdy', settings: 'Ustawienia', share: 'Udostępnij',
+    turn: 'Obróć telefon bokiem', turnWhy: 'Rudy potrzebuje całej drogi.', turnTall: 'Graj w pionie',
+    lead: 'Neo-Kraków po zmroku. Korporacje biorą za dostawę potrójnie. Rudy przywozi prosto pod drzwi.',
+    start: 'Zacznij zmianę', daily: 'Trasa dnia', garage: 'Garaż', ghost: 'Wyścig z duchem', learn: 'Lekcja jazdy', settings: 'Ustawienia', music: 'Włącz muzykę', more: 'Więcej z Rudym', share: 'Udostępnij',
     space: 'Spacja', keyRide: 'jazda', keyBoost: 'turbo', keyDrift: 'drift, triki w locie', keyHack: 'hakowanie dronów', keyNight: 'noktowizor', keyPurr: 'mruczenie', keyRace: 'wyścigi, próby',
     keyPhoto: 'tryb foto', keyBack: 'widok w tył', keyRadio: 'stacja radiowa', keySound: 'dźwięk', keyPause: 'pauza',
     dailyLead: 'Te same zlecenia, ta sama pogoda i taki sam seryjny PCAT dla wszystkich. Jedź, ile razy chcesz, liczy się najlepszy przejazd.', dailyGo: 'Jedź', dailyName: 'Twoje imię w tabeli', back: 'Wróć',
@@ -24,10 +25,10 @@ export const pl: Dict = {
     paused: 'Pauza', resume: 'Jedź dalej', photo: 'Tryb foto',
     lang: 'Język', pad: 'Sterowanie', gfx: 'Grafika', sound: 'Dźwięk', radio: 'Radio', talk: 'Głosy ulicy', talkWhat: 'co krzyczą ludzie',
     adult: 'Masz skończone 18 lat?', adultText: '„Bez cenzury” to prawdziwe, mocne polskie przekleństwa. Nie dla dzieci. Możesz to wyłączyć w każdej chwili.', adultNo: 'Zostaw łagodne', adultYes: 'Mam 18 lat',
-    highlights: 'Najlepsze momenty', keepRiding: 'Jedź dalej', filmNext: 'Dalej', filmPhoto: 'Foto',
+    double: 'Podwój kotocoiny (obejrzyj reklamę)', highlights: 'Najlepsze momenty', keepRiding: 'Jedź dalej', filmNext: 'Dalej', filmPhoto: 'Foto', filmSave: 'Zapisz wideo', rec: 'Nagrywanie', reelTitle: 'Twoje wideo jest gotowe', reelSave: 'Zapisz', reelShare: 'Udostępnij',
     filter: 'Filtr', mood: 'Mina', zoom: 'Zoom', tilt: 'Przechył', speed: 'Prędkość', photoSave: 'Zapisz zdjęcie',
     photoMouse: 'Przeciągnij, by obrócić. Prawy przycisk przesuwa, kółko przybliża.', photoHide: 'ukryj panel', photoFinger: 'Przeciągnij, by obrócić. Dwa palce przybliżają',
-    shot: 'Twoje zdjęcie kota', shotHold: 'Przytrzymaj zdjęcie, żeby je zapisać', close: 'Zamknij',
+    shot: 'Twoje zdjęcie Rudego', shotHold: 'Przytrzymaj zdjęcie, żeby je zapisać', close: 'Zamknij',
   },
 
   unit: { m: (v) => `${v}\u00a0m`, s: (v) => `${v}\u00a0s`, kmh: (v) => `${v}\u00a0km/h`, coins: (n, v) => `${v}\u00a0${form(n, 'kotocoin', 'kotocoiny', 'kotocoinów')}` },
@@ -47,11 +48,11 @@ export const pl: Dict = {
   },
 
   cargo: {
-    plain: { label: '', tip: '', items: ['plazmowe pierogi', 'obwarzanek z makiem', 'łapa dla cyberpsa', 'pendrive bez podpisu', 'skarpetka. Jedna', 'zapiekanka XXL', 'dron do samodzielnego złożenia', 'leki na nocną zmianę'] },
-    soup: { label: 'Nie rozlej', tip: 'Wieziesz zupę: ostre zakręty, drifty i skoki ją rozlewają', items: ['ramen nalany po brzegi', 'żurek w otwartym garnku', 'cztery kawy bez pokrywek', 'barszcz, niebezpiecznie czerwony'] },
-    glass: { label: 'Kruche', tip: 'Kruchy ładunek: każde uderzenie kosztuje trzy razy więcej', items: ['tort w kształcie Wawelu', 'kryształowy wazon po babci', 'skrzynka starych kineskopów', 'akwarium. Z lokatorem'] },
-    bomb: { label: 'Tyka', tip: 'To tyka! Jedź szybciej niż 40 km/h, bo wybuchnie', items: ['podejrzanie ciepłe pudełko', 'pudełko, które buczy w odpowiedzi', 'budzik. Chyba'] },
-    fuel: { label: 'Łatwopalne', tip: 'Lotne paliwo: opary dają darmowe turbo, ale po mocnym wypadku wszystko wybucha', items: ['skrzynka CAT FUEL', 'ogniwa plazmowe bez papierów', 'domowe paliwo rakietowe'] },
+    plain: { label: '', items: ['plazmowe pierogi', 'obwarzanek z makiem', 'łapa dla cyberpsa', 'pendrive bez podpisu', 'skarpetka. Jedna', 'zapiekanka XXL', 'dron do samodzielnego złożenia', 'leki na nocną zmianę'] },
+    soup: { label: 'Nie rozlej', items: ['ramen nalany po brzegi', 'żurek w otwartym garnku', 'cztery kawy bez pokrywek', 'barszcz, niebezpiecznie czerwony'] },
+    glass: { label: 'Kruche', items: ['tort w kształcie Wawelu', 'kryształowy wazon po babci', 'skrzynka starych kineskopów', 'akwarium. Z lokatorem'] },
+    bomb: { label: 'Tyka', items: ['podejrzanie ciepłe pudełko', 'pudełko, które buczy w odpowiedzi', 'budzik. Chyba'] },
+    fuel: { label: 'Łatwopalne', items: ['skrzynka CAT FUEL', 'ogniwa plazmowe bez papierów', 'domowe paliwo rakietowe'] },
   },
   boom: 'Bum',
   lessonItem: 'ciepłe pierogi',
@@ -79,9 +80,9 @@ export const pl: Dict = {
     special: 'Przesyłka specjalna', wall: 'Poznaj ścianę', lives: 'Dziewięć żyć', jam: 'Wypadek w pobliżu, ulica zamknięta', jamCat: 'Zamknięte dla aut, nie dla kotów', go: 'Start',
   },
   order: {
-    board: 'Paczka na pokładzie', follow: 'Teraz za różowymi strzałkami do klienta', half: 'Pół stawki, zero dzięki', purred: 'Mruczenie przyjęte', fast: 'Błyskawicznie', done: 'Dostarczone', justInTime: 'W ostatniej chwili', lateDone: 'Późno, ale jest',
+    board: 'Paczka na pokładzie', half: 'Pół stawki, zero dzięki', purred: 'Mruczenie przyjęte', fast: 'Błyskawicznie', done: 'Dostarczone', justInTime: 'W ostatniej chwili', lateDone: 'Późno, ale jest',
     saved: (sum) => `${sum}, seria uratowana`, tip: (sum, tip) => `${sum}, napiwek ${tip}`, clipPurr: 'Dyplomacja mruczenia', clipRoof: 'Dostawa na dach', clipFast: 'Błyskawiczna dostawa',
-    canSave: 'Da się to jeszcze uratować: dojedź i zamrucz do klienta', hurry: 'Wciąż warto, tylko szybko', cold: 'Zlecenie wystygło',
+    hurry: 'Wciąż warto, tylko szybko', cold: 'Zlecenie wystygło',
   },
   start: {
     daily: 'Trasa dnia', ghost: 'Pokonaj swojego ducha', free: 'Ruszamy', chase: (name, coins) => `Goń ducha: ${name}, ${coins}`, same: 'Dziś wszyscy mają to samo miasto, pogodę i zlecenia',
@@ -89,7 +90,7 @@ export const pl: Dict = {
     skip: 'Pomiń lekcję', quit: 'Zakończ zmianę',
   },
   over: {
-    place: (n, all) => `Twój rekord dnia · ${n}. miejsce z ${all}`, daily: (coins) => `Trasa dnia · twój rekord: ${coins}`, record: 'Nowy rekord', done: 'Koniec zmiany', again: 'Jeszcze raz', another: 'Kolejna zmiana', board: 'Tabela', dailyRun: 'Trasa dnia',
+    place: (n, all) => `Twój rekord dnia · ${n}. miejsce z ${all}`, daily: (coins) => `Trasa dnia · twój rekord: ${coins}`, record: 'Nowy rekord', done: 'Koniec zmiany', again: 'Jeszcze raz', noAd: 'Teraz nie ma reklamy', another: 'Kolejna zmiana', board: 'Tabela', dailyRun: 'Trasa dnia',
     ranks: ['Na okresie próbnym', 'Kurier uliczny', 'Kurier bez pośredników', 'Legenda Neo-Krakowa'],
     earned: 'Zarobek', ghost: 'Bilans z duchem', delivered: 'Dostawy', drift: 'Punkty za drift', near: 'Mijanki o włos', tricks: 'Triki', top: 'Prędkość maks.', strays: 'Znalezione koty',
     best: (coins) => `Najlepsza zmiana: ${coins}`, bank: (coins) => `Kotocoiny: ${coins}`, clip: 'Najlepszy moment', clipOf: (i, n) => `Najlepszy moment ${i} z ${n}`,
@@ -146,7 +147,7 @@ export const pl: Dict = {
   finale: {
     first: 'KRAKORP przysłał tego dużego', rematch: 'Rewanż', brief: 'ZOFIA: „Twoja odmowa dotarła, kurierze”. Nie zatrzymuj się i omijaj czerwone kręgi', ramp: 'Rampa', way: 'Tędy', wawel: 'Wawel',
     falls: 'Leci w dół', hackEye: 'Zhakuj oko', toRamp: 'Na rampę', toRiver: 'Jedź nad rzekę', eyeOpen: 'Oko otwarte: hakuj', dodge: 'Unikaj i jedź dalej',
-    tear: 'Podrzyj umowę z KRAKORP', again: 'Rewanż: OVERSEER', call: 'Rzuć wyzwanie: OVERSEER', life: '+1 życie', floorIt: 'Gaz do dechy', rampTip: 'bez_imienia: „Rampa z twardego światła nad rzeką. Nie hamuj”',
+    tear: 'Podrzyj umowę z KRAKORP', again: 'Rewanż: OVERSEER', call: 'Rzuć wyzwanie: OVERSEER', life: '+1 życie', floorIt: 'Gaz do dechy',
     vistula: 'Jedź nad Wisłę', vistulaTip: 'Koniec osłon. Zwab go nad rzekę i dokończ w powietrzu', opened: 'Oko się otworzyło', lastHit: 'Jeszcze jedno trafienie i koniec', hit: 'Trafienie',
     lost: 'Nie tym razem', waits: 'OVERSEER czeka na Starym Mieście', retry: 'Podjedź do czerwonego światła, gdy zechcesz spróbować znowu', shield: 'Osłona zerwana', noShields: 'Koniec osłon',
     zofia: ['To była własność firmy.', 'Przeliczam. Dodaję ognia.', 'Kurierze, proszę. Pomyśl o papierkowej robocie.'],
@@ -193,8 +194,8 @@ export const pl: Dict = {
     empty: 'Dziś nikt jeszcze nie jechał. Pierwsze miejsce czeka na ciebie', someone: 'Ktoś',
     nick: [['Neonowy', 'Mokry', 'Nocny', 'Turbo', 'Rdzawy', 'Puszysty', 'Fartowny', 'Cichy'], ['Wąs', 'Ogon', 'Łapacz', 'Pieróg', 'Miauk', 'Pazur', 'Kociak', 'Mruczek']],
   },
-  photo: { filters: ['Czysty', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyberoko'], moods: { smirk: 'Uśmieszek', angry: 'Groźny', happy: 'Radosny', shock: 'W szoku' }, sign: 'Neo-Kraków, CE-86' },
+  photo: { filters: ['Czysty', 'Neon', 'Noir', 'Vapor', 'Film', 'Cyberoko'], moods: { smirk: 'Uśmieszek', angry: 'Groźny', happy: 'Radosny', shock: 'W szoku' }, sign: 'Rudy CE-86, Neo-Kraków' },
   sync: { live: 'Postępy są wspólne dla twoich urządzeń', closed: 'Postępy zostają na tym urządzeniu' },
 
-  dj, story, ending,
+  dj, story, ending, says,
 };

@@ -1,4 +1,4 @@
-import { inClaude, use } from '../core/host';
+import { deliver, stamped } from '../core/deliver';
 import { T } from '../i18n';
 import { clamp, damp, wrapAngle } from '../core/util';
 import type { Mood } from '../player/cat';
@@ -7,9 +7,6 @@ import type { Game } from './ctx';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const MOODS: readonly Mood[] = ['smirk', 'angry', 'happy', 'shock'];
-
-/** Сохранение файлов, когда игра открыта как артефакт Claude: обычное скачивание там запрещено. */
-interface Saver { save(f: { filename: string; data: Blob }): Promise<unknown> }
 
 /** Фоторежим: мир замер, камера свободна. */
 export class Photo {
@@ -22,7 +19,6 @@ export class Photo {
   private pan = { x: 0, y: 0 };
   private to = { yaw: 0, pitch: 0.2, dist: 4 };
   private filter = 0;
-  private saver: Saver | null = null;
 
   constructor(private g: Game, private pipe: Pipeline, private subject: () => { x: number; y: number; z: number }) {
     const chips = (id: string, n: number, f: (i: number) => void) =>
@@ -38,7 +34,6 @@ export class Photo {
     $('photo-save').onclick = () => ($('photo-save').blur(), void this.save());
     $('photo-close').onclick = () => this.onClose();
     $('shot-close').onclick = () => this.unshow();
-    void use<Saver>('downloads').then((d) => (this.saver = d));
     const stage = $('stage');
     let drag: { x: number; y: number; pan: boolean } | null = null, gap = 0;
     const fingers = new Map<number, { x: number; y: number }>(), span = () => {
@@ -167,17 +162,7 @@ export class Photo {
     f.classList.remove('go');
     void f.offsetWidth;
     f.classList.add('go');
-    const filename = `cybercat-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
-    if (this.saver) {
-      // Отказ игрока уважаем, при любой другой ошибке показываем снимок на экране.
-      return void this.saver.save({ filename, data: b }).catch((e: { code?: string }) => e?.code !== 'declined' && this.show(b));
-    }
-    if (inClaude()) return this.show(b);
-    const a = document.createElement('a'), url = URL.createObjectURL(b);
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    if (!(await deliver(stamped('png'), b))) this.show(b);
   }
   /** Снимок во весь экран: его можно сохранить долгим нажатием или правой кнопкой. */
   private show(b: Blob) {

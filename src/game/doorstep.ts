@@ -4,6 +4,7 @@ import { merge, tint } from '../core/geo';
 import { T } from '../i18n';
 import { en } from '../i18n/en';
 import { canvas, clamp, damp, wrapAngle } from '../core/util';
+import type { Moment } from './clients';
 import type { Game } from './ctx';
 import type { Mood, Offer } from './orders';
 
@@ -165,6 +166,8 @@ export class Doorstep {
   private told = false;
   /** Урок: клиент злится всегда, но ждёт сколько нужно. */
   lesson = false;
+  /** Клиент говорит вслух. */
+  onSay: (o: Offer, m: Moment) => void = () => {};
   private yaw = 0;
   private y = 0;
   private spot = { x: 0, z: 0 };
@@ -212,12 +215,14 @@ export class Doorstep {
   private greet(dt: number, o: Offer, here: boolean): Mood | null {
     const { orders, sound, hud, car, input, fx, fallen } = this.g;
     if (this.phase !== 'mad') {
-      if (!this.lesson && (o.story !== undefined || (!orders.late && orders.intact >= 0.6))) return this.end('glad'), 'ok';
+      if (!this.lesson && (o.story !== undefined || (!orders.late && orders.intact >= 0.6))) return this.onSay(o, !orders.late && orders.left / o.time > 0.5 ? 'fast' : 'glad'), this.end('glad'), 'ok';
       this.phase = 'mad';
       this.t = this.k = 0;
       sound.play('grump');
       hud.pop(orders.late || this.lesson ? T.door.angry : T.door.mess, 'mid', 'red');
       hud.face('worried', 2);
+      this.onSay(o, orders.late || this.lesson ? 'mad' : 'mess');
+      // Клавиши клиент не назовёт, поэтому первый раз совет остаётся подписью.
       if (!this.told && !this.lesson) hud.hint(T.tips.calm), (this.told = true);
     }
     const slow = car.speed < 4, purr = here && slow && input.purr && !fallen;
@@ -232,10 +237,10 @@ export class Doorstep {
     if (this.k >= 1) {
       this.calmed++;
       fx.burst(30, this.spot.x, this.y + 1.6, this.spot.z, 2.6, [4, 0.9, 2.2], 0.05);
-      return this.end('glad'), 'calm';
+      return this.onSay(o, 'calm'), this.end('glad'), 'calm';
     }
     const away = Math.hypot(car.pos.x - o.dest.x, car.pos.z - o.dest.z) > 15;
-    if (!this.lesson && (away || (this.t > PATIENCE && !purr))) return this.end('sulk'), 'angry';
+    if (!this.lesson && (away || (this.t > PATIENCE && !purr))) return this.onSay(o, 'sulk'), this.end('sulk'), 'angry';
     return null;
   }
   private end(p: Phase) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PITCH, RIVER_Z } from '../config';
 import { T, coins } from '../i18n';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../core/util';
+import { ON_ROAD } from '../core/voice';
 import { glowMaterial } from '../render/glsl';
 import type { Ramp } from '../world/map';
 import type { Game } from './ctx';
@@ -209,6 +210,10 @@ export class Finale {
     hud.pop('OVERSEER 01', 'big', 'red');
     hud.pop(this.beaten ? T.finale.rematch : T.finale.first, 'mid', 'orange');
     hud.hint(T.finale.brief);
+    const { voice } = this.g.sound;
+    voice.say('zofia', T.says.boss.zofia, 2, ON_ROAD);
+    voice.prepare('zofia', [...T.finale.zofia]);
+    voice.prepare('hacker', [T.says.boss.hacker]);
     hud.face('worried', 2);
   }
   private set(m: 'come' | 'fire' | 'open' | 'reel', t: number) {
@@ -339,7 +344,8 @@ export class Finale {
       car.boost = 1;
       sound.play('turbo');
       hud.pop(T.finale.floorIt, 'big', 'cyan');
-      hud.hint(T.finale.rampTip);
+      hud.hint(T.quote('bez_imienia', T.says.boss.hacker));
+      sound.voice.say('hacker', T.says.boss.hacker, 1.5, ON_ROAD);
     }
   }
   /** Щитов больше нет и районы пройдены: путь к реке открыт. */
@@ -524,6 +530,7 @@ export class Finale {
     hud.pop(this.shields ? T.finale.shield : T.finale.noShields, 'big', 'cyan');
     hud.pop(`+${coins(100)}`, 'mid', 'orange');
     hud.hint(T.quote('ZOFIA', T.finale.zofia[n]));
+    sound.voice.say('zofia', T.finale.zofia[n], 1.5, ON_ROAD);
     hud.face('wink', 2);
     this.set('reel', 4);
     this.toRiver();
