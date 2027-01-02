@@ -13,6 +13,9 @@ import { dj as uk } from '../i18n/uk-story';
 import { Midnight } from './music';
 import { Director } from './shots';
 import { WORDS } from './words';
+import { lockZoom } from '../core/zoom';
+
+lockZoom();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const L = speech(WORDS), midnight = new Midnight(WORDS.en.songs.length), sound = pageSound($('mute'), midnight, true);

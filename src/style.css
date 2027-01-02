@@ -14,6 +14,8 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; background: var(--ink); overflow: hidden; }
 body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+/* Масштаб страницы сбился: жесты снова работают, чтобы его можно было вернуть пальцами. */
+html.zoomed, html.zoomed * { touch-action: auto !important; }
 #stage canvas { position: fixed; inset: 0; display: block; }
 .cap { font-size: 12px; letter-spacing: 0.06em; color: #cdbfb3; }
 kbd { font: 600 13px 'Tektur Variable', sans-serif; padding: 3px 8px; border: 1px solid currentColor; border-radius: 3px; color: var(--orange); }
@@ -395,7 +397,7 @@ body.touch { --l: max(14px, env(safe-area-inset-left)); --r: max(14px, env(safe-
 body.touch #touch { display: block; }
 body.touch kbd, body.touch .keys, body.touch .mouse { display: none; }
 body.touch .finger { display: inline; }
-#touch button { position: absolute; margin: 0; padding: 0; width: 88px; height: 88px; display: grid; place-content: center; justify-items: center; gap: 3px; font-size: 15px; font-weight: 700; color: var(--paper); background: rgba(11, 14, 19, 0.58); border-top: 4px solid var(--c, var(--ember)); pointer-events: auto; touch-action: none; transition: none; }
+#touch button { position: absolute; margin: 0; padding: 0; width: 88px; height: 88px; display: grid; place-content: center; justify-items: center; gap: 3px; font-size: 15px; font-weight: 700; color: var(--paper); background: rgba(11, 14, 19, 0.58); border-top: 4px solid var(--c, var(--ember)); pointer-events: auto; touch-action: none; transition: none; transform: none; }
 #touch button.act { background: var(--c, var(--ember)); color: var(--ink); transform: none; }
 #touch svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 #stick { position: absolute; left: 0; bottom: 0; width: 44%; top: 70px; pointer-events: auto; touch-action: none; }

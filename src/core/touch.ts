@@ -1,11 +1,14 @@
 import { PORTAL } from '../portal';
 import type { Input } from './input';
+import { zoomed } from './zoom';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** Ход джойстика в пикселях и мёртвая зона. */
 const REACH = 58, DEAD = 0.14;
 /** Палец считается стоящим на кнопке и чуть за её краем. */
 const SLOP = 5;
+/** Кнопкам хватает pointer-событий. Без этого частые нажатия браузер читает как двойное касание, то есть «увеличить». */
+const still = (e: TouchEvent) => void (e.cancelable && !zoomed() && e.preventDefault());
 
 /**
  * Управление пальцами. Включается само по первому касанию.
@@ -78,6 +81,7 @@ export class Touch {
   private pad(zone: HTMLElement, first: (e: PointerEvent) => HTMLElement, slide?: (e: PointerEvent) => HTMLElement | undefined) {
     const put = (e: PointerEvent, b: HTMLElement) => (this.fingers.set(e.pointerId, { b, codes: this.codes(b) }), this.press());
     zone.addEventListener('pointerdown', (e) => (this.hold(zone, e), put(e, first(e))));
+    zone.addEventListener('touchstart', still, { passive: false });
     if (slide)
       zone.addEventListener('pointermove', (e) => {
         const now = this.fingers.get(e.pointerId)?.b, b = now && slide(e);
@@ -145,6 +149,7 @@ export class Touch {
       knob.classList.remove('stop');
     };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) zone.addEventListener(n, drop);
+    zone.addEventListener('touchstart', still, { passive: false });
   }
   private draw(knob: HTMLElement) {
     const { x, y } = this.input.pad;

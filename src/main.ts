@@ -58,6 +58,7 @@ import { Traffic } from './world/traffic';
 import { Trams } from './world/trams';
 import { Barges } from './world/barges';
 import { Weather } from './world/weather';
+import { lockZoom } from './core/zoom';
 
 /** free — обычная смена, ghost — против своего рекорда, daily — общий заезд дня. */
 type Mode = 'free' | 'ghost' | 'daily';
@@ -67,6 +68,7 @@ const SHIFT = 60;
 
 async function boot() {
   speak(save.lang);
+  lockZoom();
   const opening = openPortal();
   await Promise.all([800, 700, 600].map((w) => document.fonts.load(`${w} 40px "Tektur Variable"`, GLYPHS)));
   const art = async (n: string) => cutout(await loadImage(`./img/${n}.webp`));

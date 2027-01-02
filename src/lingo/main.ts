@@ -11,6 +11,9 @@ import { drawPortrait } from '../game/portraits';
 import { Boards, unname } from './boards';
 import { type Ask, LESSONS, type Option, type Order, type Phrase, type Step, type Voice, clock, lesson, voiceOf } from './phrases';
 import { OOPS, TITLES, WORDS, YES } from './words';
+import { lockZoom } from '../core/zoom';
+
+lockZoom();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const KEY = 'cybercat.polski', CRUISE = 13, STOPLINE = 0.6;

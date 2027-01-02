@@ -8,6 +8,9 @@ import { findPlate } from './icons';
 import { Room } from './room';
 import { type Haul, adopt, away, base, buy, collect, feed, guests, hungry, knocking, lasts, missing, pays, persist, send, trip } from './state';
 import { WORDS, money } from './words';
+import { lockZoom } from '../core/zoom';
+
+lockZoom();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
