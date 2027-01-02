@@ -30,6 +30,9 @@ export function lockZoom() {
   addEventListener('pageshow', check);
   check();
 
+  // Дальше всё про Safari: остальные браузеры слушаются touch-action и увеличивать по двум нажатиям не станут.
+  if (!('ongesturestart' in window)) return;
+
   /**
    * Safari заранее составляет карту, где страница слушает касания, и обновляет её, только когда страница перерисовалась.
    * Слушатели, добавленные к уже нарисованной странице, для него не существуют: касание приходит неотменяемым, и он увеличивает сам.
@@ -42,24 +45,36 @@ export function lockZoom() {
     requestAnimationFrame(() => requestAnimationFrame(() => dot.remove()));
   };
 
-  let x = 0, y = 0, last = -TWICE, again = false;
+  /** Есть ли под пальцем что листать. Там первое касание отменять нельзя: вместе с нажатием пропадёт и прокрутка. */
+  const slides = (at: Element | null): boolean => {
+    for (; at; at = at.parentElement) {
+      const c = getComputedStyle(at), can = /auto|scroll/;
+      if ((can.test(c.overflowY) && at.scrollHeight > at.clientHeight + 1) || (can.test(c.overflowX) && at.scrollWidth > at.clientWidth + 1)) return true;
+    }
+    return false;
+  };
+
+  let x = 0, y = 0, last = -TWICE, own = false, list = false;
   addEventListener('touchstart', (e) => {
     // Отметка об увеличении могла устареть, а с ней жесты разрешены: сверяем при каждом касании.
     check();
     if (!e.cancelable) remap();
-    const t = e.changedTouches[0], near = Math.hypot(t.clientX - x, t.clientY - y) < 40;
+    const t = e.changedTouches[0], at = e.target as Element, near = Math.hypot(t.clientX - x, t.clientY - y) < 40;
     ({ clientX: x, clientY: y } = t);
-    // Отменять надо начало второго касания: к его концу Safari уже решил увеличивать.
     // Ручка и педали гасят касание сами и нажатий не ждут: лишнее click им ни к чему.
-    again = !e.defaultPrevented && near && e.touches.length === 1 && e.timeStamp - last < TWICE && e.cancelable && !zoomed() && !(e.target as Element).closest('input, select, textarea, label');
-    if (again) e.preventDefault();
+    own = e.cancelable && !e.defaultPrevented && e.touches.length === 1 && !zoomed() && !at.closest('input, select, textarea, label');
+    // Отменять одно второе касание мало: первое нажатие может занять страницу (запуск звука — 150 мс), ответ опоздает,
+    // и Safari увеличит. Поэтому гасим уже первое: тогда второе для него — снова первое. В списках гасим только второе.
+    if (own && (list = slides(at))) own = near && e.timeStamp - last < TWICE;
+    if (own) e.preventDefault();
   }, { passive: false });
   addEventListener('touchend', (e) => {
-    const t = e.changedTouches[0], tap = !e.touches.length && Math.hypot(t.clientX - x, t.clientY - y) < 12, at = e.target as HTMLElement;
-    last = tap ? e.timeStamp : -TWICE;
-    // Вместе с увеличением отменилось и нажатие. Отправляем его сами: кнопка должна сработать оба раза.
-    if (again && tap && at.isConnected) (at.closest<HTMLElement>('button, a') ?? at).click?.();
-    again = false;
+    const t = e.changedTouches[0], at = e.target as HTMLElement, button = at.closest<HTMLElement>('button, a');
+    const still = !e.touches.length && Math.hypot(t.clientX - x, t.clientY - y) < 12;
+    last = still ? e.timeStamp : -TWICE;
+    // Вместе с увеличением отменилось и нажатие, отправляем его сами. Палец мог съехать, но остаться на кнопке: это тоже нажатие.
+    if (own && at.isConnected && (still || (!list && !e.touches.length && button?.contains(document.elementFromPoint(t.clientX, t.clientY))))) (button ?? at).click?.();
+    own = false;
   }, true);
   addEventListener('resize', remap);
   remap();
