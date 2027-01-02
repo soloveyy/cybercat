@@ -107,21 +107,44 @@ body { touch-action: pan-x pan-y; }
   .busy #note { top: 126px; }
   #roster { justify-self: stretch; }
 }
-/* Телефон боком: кнопка назад и деньги в одну строку, иначе панель залезает под кнопки внизу. */
+/* Телефон боком: высоты мало, поэтому шапка ужата, а кнопки встают справа от котов, не над ними. Комнате остаётся всё посередине. */
 @media (orientation: landscape) and (max-height: 480px) {
+  #roof { padding-top: max(10px, env(safe-area-inset-top)); }
   #roof .chips button { padding: 6px 9px 7px; font-size: 14px; }
-  #roof { padding-top: 10px; }
+  #roof .chips button[aria-pressed='false'] { background: rgba(11, 14, 19, 0.76); }
   .brand { max-width: 290px; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-items: center; padding: 8px 20px 10px 14px; }
   .brand .back { min-height: 38px; margin: 0; font-size: 16px; }
   #money { grid-area: 1 / 2; margin: 0; font-size: 26px; }
   .brand h1, #tally { grid-column: 1 / -1; margin: 0; }
-  .brand h1 { margin-top: 5px; font-size: 24px; }
-  #tally { font-size: 15px; }
-  /* Карточке нужна вся высота: между шапкой и нижними кнопками здесь остаётся полоска. */
-  #panel { top: 8px; bottom: 8px; width: min(380px, 52vw); z-index: 4; }
+  .brand h1 { margin-top: 5px; font-size: 22px; }
+  #tally { font-size: 15px; line-height: 1.25; text-wrap: wrap; }
+  #floor { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 14px max(20px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  #roster { order: -1; justify-self: start; gap: 4px; padding: 0; }
+  #roster button, #roster .nobody { width: 68px; }
+  #roster button { padding: 3px 2px 4px; gap: 1px; font-size: 13px; }
+  #roster canvas { width: 36px; height: 36px; }
+  #tools { display: grid; grid-template-columns: auto auto; gap: 4px; }
+  #tools button { padding: 7px 14px 8px; font-size: 15px; border-bottom-width: 3px; }
+  #tools #bowls { grid-column: 1 / -1; }
+  /* Новость — над котами: сверху она закрыла бы деньги и название карточки. */
+  #note { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 92px); font-size: 17px; }
+  .busy #note { left: 25%; max-width: 44vw; font-size: 15px; }
+  /* Стук — над кнопками справа, столбиком: строкой он не помещается рядом с шапкой. */
+  #knock { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 84px); display: grid; gap: 6px; width: 196px; padding: 7px 8px 8px 12px; font-size: 16px; line-height: 1.2; }
+  #knock button { padding: 8px 12px 9px; font-size: 16px; }
+  /* Карточке нужна вся высота: между шапкой и нижними кнопками здесь остаётся полоска. Что она закрыла бы наполовину, прячется. */
+  #panel { top: 8px; bottom: 8px; width: min(380px, 50vw); z-index: 4; }
   #panel.fit { max-height: calc(100% - 16px); }
   #panel header { padding: 8px 10px 6px 16px; }
   #panel h2 { font-size: 26px; }
   #inside { padding: 0 16px 14px; }
+  .busy #roof .tools, .busy #tools, .busy .brand h1, .busy #tally { display: none; }
+  .busy #floor { right: calc(min(380px, 50vw) + max(18px, env(safe-area-inset-right))); padding-right: 12px; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 640px) {
+  #roof .chips button { padding: 4px 7px 5px; font-size: 13px; }
+  .brand { max-width: 250px; padding-right: 12px; }
+  #money { font-size: 20px; }
+  #knock { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { #knock { animation: none; } #note { transition: opacity 0.2s; } }

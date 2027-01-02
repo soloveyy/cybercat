@@ -34,4 +34,29 @@
 }
 /* Ссылка и языки встают в две строки. */
 @media (max-width: 480px) { #word { top: calc(max(18px, env(safe-area-inset-top)) + 102px); } }
+/* Телефон боком: название меряем по высоте, реплика встаёт между «Назад» и языками, станция с песней — одной строкой над двумя рядами кнопок. Так посередине остаётся место коту. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #roof { padding-top: max(10px, env(safe-area-inset-top)); }
+  #door { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  #door h1 { font-size: clamp(40px, 20vh, 84px); }
+  #door .start p { font-size: 17px; margin: 8px 0 0; max-width: none; }
+  #door button { margin: 12px 0 0; padding: 12px 28px 13px; font-size: 19px; }
+  #studio { gap: 8px; padding: 0 max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: linear-gradient(transparent 45%, rgba(11, 14, 19, 0.85)); }
+  #air { flex: 1 0 100%; max-width: none; display: flex; align-items: baseline; gap: 14px; }
+  #bars { flex: none; width: 120px; height: 18px; }
+  #station { flex: none; margin: 0; font-size: 15px; }
+  #title { font-size: 22px; }
+  #desk { width: 100%; gap: 5px; justify-items: start; }
+  #desk .chips { gap: 5px; justify-content: flex-start; }
+  #desk .chips button { padding: 8px 10px 9px; font-size: 14px; }
+  #word { position: fixed; top: max(10px, env(safe-area-inset-top)); left: calc(max(20px, env(safe-area-inset-left)) + 124px); right: calc(max(20px, env(safe-area-inset-right)) + 236px); margin: 0; max-width: 440px; padding: 8px 14px 21px; font-size: 16px; line-height: 1.25; }
+}
+/* Маленький телефон боком: между верхними кнопками реплике тесно, она уходит под них. */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 640px) {
+  #bars { display: none; }
+  #title { font-size: 20px; }
+  #word { top: calc(max(10px, env(safe-area-inset-top)) + 46px); left: 20px; right: 20px; max-width: none; padding: 5px 12px 17px; font-size: 14px; line-height: 1.15; }
+  #desk .chips { gap: 4px; }
+  #desk .chips button { padding: 6px 7px 7px; font-size: 13px; }
+}
 @media (prefers-reduced-motion: reduce) { #title.in { animation: none; } }
