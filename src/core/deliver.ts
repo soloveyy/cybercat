@@ -23,3 +23,5 @@ export async function deliver(filename: string, data: Blob) {
 /** Отправить файл в другое приложение телефона. Вызывать только по нажатию кнопки. */
 export const shareable = (f: File) => !!navigator.canShare?.({ files: [f] });
 export const share = (f: File) => navigator.share({ files: [f] }).catch(() => {});
+/** Положить картинку в буфер обмена. Обещание отдаём сразу: Safari не ждёт готовую картинку после нажатия. */
+export const copy = (png: Promise<Blob>) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(() => true, () => false);

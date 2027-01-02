@@ -43,6 +43,8 @@ let at = 0;
 const tables = {
   // Высота строки нулевая сверх самой буквы: знак не раздвигает строки рядом с основным шрифтом.
   'OS/2': Buffer.concat([u16(4, widest, 400, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0), Buffer.alloc(10), u32(0x200, 0x10000000, 0, 0), Buffer.from('CYBR'), u16(0x40, LETTERS[0].code, LETTERS[LETTERS.length - 1].code, bounds[3], 0, 0, bounds[3], 140), u32(1, 0), u16(560, 700, 0, 32, 1)]),
+  // Без этой таблицы Safari принимает шрифт за старый формат Apple, где толщина считается иначе, и «д» на iPhone всегда тонкая.
+  STAT: Buffer.concat([u16(1, 1, 8, 1), u32(20), u16(0), u32(0), u16(2), Buffer.from('wght'), u16(256, 0)]),
   cmap: Buffer.concat([u16(0, 1, 3, 1), u32(12), u16(4, 16 + n * 8, 0, n * 2, pow * 2, Math.log2(pow), (n - pow) * 2, ...LETTERS.map((l) => l.code), 0xffff, 0, ...LETTERS.map((l) => l.code), 0xffff, ...LETTERS.map((l, i) => i + 1 - l.code), 1, ...Array(n).fill(0))]),
   fvar: Buffer.concat([u16(1, 0, 16, 2, 1, 20, 0, 8), Buffer.from('wght'), u32(400 * 65536, 400 * 65536, 900 * 65536), u16(0, 256)]),
   glyf: Buffer.concat(glyphs),
